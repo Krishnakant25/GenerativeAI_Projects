@@ -28,6 +28,11 @@ data/cache/
 # Env / secrets
 .env
 
+# IDE
+# NOTE: .vscode/settings.json is committed on purpose (shared editor config);
+# only the JetBrains local project dir is ignored here.
+.idea/
+
 # OS
 .DS_Store
 Thumbs.db

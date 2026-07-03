@@ -37,6 +37,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -63,7 +64,12 @@ from llm.prompts import build_system_prompt, build_user_prompt
 
 logger = logging.getLogger("causal_engine.llm.validator")
 
-DEFAULT_OLLAMA_HOST = "http://localhost:11434"
+# Default Ollama endpoint. Overridable via the OLLAMA_HOST env var so a
+# containerised API can point at Ollama running on the host — e.g. in
+# docker-compose set OLLAMA_HOST=http://host.docker.internal:11434 (Ollama is
+# NOT containerised; see DOCKER.md). Unset → localhost, preserving the local /
+# CI behaviour unchanged.
+DEFAULT_OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 DEFAULT_TEMPERATURE = 0.0
 DEFAULT_SEED = 7
 # JSON output is ~7 short fields; 800 tokens is comfortable headroom and the

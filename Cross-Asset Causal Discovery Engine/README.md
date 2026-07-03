@@ -1,5 +1,7 @@
 # Cross-Asset Causal Discovery Engine
 
+[![Causal Engine Tests](https://github.com/Krishnakant25/GenerativeAI_Projects/actions/workflows/causal-engine-tests.yml/badge.svg)](https://github.com/Krishnakant25/GenerativeAI_Projects/actions/workflows/causal-engine-tests.yml)
+
 A hybrid **statistical + local-LLM** system that surfaces *candidate* causal
 relationships across a fixed cross-asset universe — commodities, currencies,
 equity indices, rates and sector ETFs. The statistical engine (Layer 1) detects
@@ -284,6 +286,38 @@ layer and the LLM say treat its mechanism as an open question. The system delive
 those two judgments side by side instead of collapsing them into one false
 "confirmed," which is the entire point of keeping a statistical layer and a
 plausibility layer that are allowed to disagree.
+
+### Is the LLM's confidence score actually calibrated? (No — and that's the honest finding)
+
+The cards carry an `llm_confidence` field (a coarse 5-level self-assessment, values
+0.4–0.8). A fair question for a portfolio reviewer: *does that number mean
+anything?* I tested it against the two hardest signals the project can supply —
+out-of-sample **replication** and **PC structural retention** — with
+[`scripts/analyze_llm_calibration.py`](scripts/analyze_llm_calibration.py)
+([`results/llm_calibration_summary.md`](results/llm_calibration_summary.md)).
+Confirmed counts, pulled fresh: **106 cards**, **12** of them replicated,
+**16** kept in-graph by PC.
+
+- **vs replication:** replicated cards mean **0.600** (n=**12**) vs **0.559**
+  (n=85) for non-replicators — Mann-Whitney **p = 0.196**. **No relationship.**
+  The gap is 0.04 on a 0.4–0.8 scale, resting on just 12 replicators: the study
+  is under-powered to detect anything but a very large effect, and none is there.
+- **vs PC `in_graph`:** kept edges mean **0.519** (n=**16**) vs **0.577** (n=90)
+  — Mann-Whitney **p = 0.0045**, *statistically* distinguishable, **but in the
+  wrong direction** (PC-kept edges score *lower*) and driven almost entirely by
+  one scale artifact: **14 of the 16** in-graph cards sit at exactly `0.5`. The
+  LLM defaulted direct-edge cards to its mid value rather than expressing graded
+  confidence in them.
+
+**Conclusion, stated plainly: `llm_confidence` is not calibrated to either
+signal.** It does not predict out-of-sample durability (null), and its only
+significant association with PC structure runs backwards and dissolves into a
+clustering quirk of the coarse scale. The score is a model self-assessment and
+should be read as exactly that — it must **not** be used to rank or filter cards
+by expected reliability. This is fully consistent with the project's standing
+claim that **Layer 2 is a heuristic filter, never validation.** The samples (12
+and 16) are small by construction, and the report shows the raw contingency
+tables next to every p-value so the thinness is visible rather than hidden.
 
 ---
 
@@ -852,6 +886,9 @@ pytest -v
 uvicorn api.main:app                 # API at http://127.0.0.1:8000  (/docs for OpenAPI)
 streamlit run dashboard/app.py       # dashboard at http://localhost:8501
 
+# 5a. Or run both services in containers (Ollama stays on the HOST) — see DOCKER.md
+docker compose up --build            # API :8000 + dashboard :8501, both health-checked
+
 # 5b. To explore the documented Phase 3 flip data (10 confirmed / 28 pending),
 #     point the API at the validation DB before starting the server:
 # Windows cmd:        set CAUSAL_ENGINE_DB=results/monitor_validation.db
@@ -877,6 +914,8 @@ timestamped `run_id` differs between runs.
 | `stationarity.csv` | ADF result per return series (the stress-test). |
 | `replication.csv` | Every ordered pair's discovery + holdout stats and replicated verdict (walk-forward study). |
 | `replication_summary.md` | Out-of-sample replication headline: 12.6% overall, by strength band, PC vs Granger-only. |
+| `llm_calibration.csv` | Per-card `llm_confidence` joined to `in_graph` and the replicated verdict (calibration study). |
+| `llm_calibration_summary.md` | Is `llm_confidence` calibrated? No — null vs replication, backwards vs PC; raw contingency tables shown. |
 | `graph.png` | Rendered causal graph; every edge labelled with its corrected p-value. |
 | `test_output.txt` | Full `pytest -v` output (62 passed). |
 | `run_summary.md` | Window, counts, top edges, stationarity finding, failures. |

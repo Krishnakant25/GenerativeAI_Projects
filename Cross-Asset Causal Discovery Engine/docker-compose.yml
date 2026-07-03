@@ -1,0 +1,62 @@
+# Two-container packaging: FastAPI (api) + Streamlit (dashboard).
+#
+# Ollama is DELIBERATELY NOT a service here. The local LLM runs on the HOST
+# (`ollama serve`), and the api container reaches it via host.docker.internal.
+# This is the honest, low-risk choice: it sidesteps GPU passthrough into
+# containers (fragile on Windows/WSL2) and a multi-GB model image. See DOCKER.md.
+#
+#   docker compose up --build      # start both
+#   docker compose ps              # health status
+#   docker compose down            # stop
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: causal-engine:latest        # built once, reused by dashboard
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    environment:
+      # Reach Ollama on the HOST, not in a container.
+      OLLAMA_HOST: "http://host.docker.internal:11434"
+      CAUSAL_ENGINE_DB: "db/causal_engine.db"
+      # Set DEMO_MODE=true to serve the committed snapshot read-only (no writes,
+      # no pipeline/LLM endpoints) if the host has no Ollama.
+      DEMO_MODE: "false"
+    # Required on Linux for host.docker.internal to resolve to the host; a no-op
+    # but harmless on Docker Desktop (Windows/macOS), where it resolves natively.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Persist the DB across container restarts and expose the committed snapshot.
+      - ./db:/app/db
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  dashboard:
+    image: causal-engine:latest        # reuse the api image (same code/deps)
+    depends_on:
+      api:
+        condition: service_healthy
+    command: >
+      streamlit run dashboard/app.py
+      --server.address=0.0.0.0
+      --server.port=8501
+      --server.headless=true
+    ports:
+      - "8501:8501"
+    environment:
+      # Reach the api service by its compose name on the internal network.
+      API_BASE_URL: "http://api:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8501/_stcore/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s

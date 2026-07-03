@@ -1,0 +1,19 @@
+# Keep the build context small and reproducible.
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.vscode/
+.idea/
+.git/
+.env
+
+# Heavy, regenerable artifacts — not needed inside the image.
+results/screenshots/
+results/*.db
+data/cache/
+*.parquet
+
+# The committed demo DB (db/causal_engine.db) is deliberately NOT ignored:
+# it is copied in so a fresh container has data to serve.
