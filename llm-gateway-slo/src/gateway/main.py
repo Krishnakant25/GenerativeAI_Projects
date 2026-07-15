@@ -14,9 +14,12 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from gateway.alerts import build_alerter
+from gateway.budget import BudgetLedger
 from gateway.cache import SemanticCache, build_embedder
 from gateway.config import GatewayConfig, KeyPolicy, get_config
 from gateway.providers import build_default_registry
+from gateway.ratelimit import RateLimiter
 from gateway.routing import StaticChain
 from gateway.schemas import ChatCompletionRequest, error_body
 from gateway.service import ChatService, GatewayError
@@ -30,12 +33,26 @@ async def lifespan(app: FastAPI):
         config = get_config()
         traces = TraceStore(os.getenv("GATEWAY_TRACE_DB", "data/traces.db"))
         await traces.start()
+        budget = BudgetLedger(os.getenv("GATEWAY_BUDGET_DB", "data/budget.db"))
+        await budget.start()
         cache = build_cache(config)
-        _configure(app, config, build_default_registry(), traces, cache)
+        _configure(
+            app,
+            config,
+            build_default_registry(),
+            traces,
+            cache,
+            budget=budget,
+            rate_limiter=RateLimiter(),
+            alerter=build_alerter(dict(os.environ)),
+        )
     yield
     traces: TraceStore | None = getattr(app.state, "traces", None)
     if traces is not None:
         await traces.stop()
+    budget: BudgetLedger | None = getattr(app.state, "budget", None)
+    if budget is not None:
+        await budget.stop()
     for provider in getattr(app.state, "providers", {}).values():
         await provider.aclose()
 
@@ -53,12 +70,31 @@ def build_cache(config: GatewayConfig) -> SemanticCache | None:
     )
 
 
-def _configure(app: FastAPI, config: GatewayConfig, providers, traces, cache=None) -> None:
+def _configure(
+    app: FastAPI,
+    config: GatewayConfig,
+    providers,
+    traces,
+    cache=None,
+    budget=None,
+    rate_limiter=None,
+    alerter=None,
+) -> None:
     app.state.config = config
     app.state.providers = providers
     app.state.traces = traces
     app.state.cache = cache
-    app.state.service = ChatService(config, providers, StaticChain(), traces, cache=cache)
+    app.state.budget = budget
+    app.state.service = ChatService(
+        config,
+        providers,
+        StaticChain(),
+        traces,
+        cache=cache,
+        budget=budget,
+        rate_limiter=rate_limiter,
+        alerter=alerter,
+    )
     app.state.configured = True
 
 
@@ -104,9 +140,7 @@ async def chat_completions(
 
     service: ChatService = request.app.state.service
     try:
-        result = await service.complete(
-            body, key_name=policy.name, cache_enabled=policy.cache
-        )
+        result = await service.complete(body, policy=policy)
     except GatewayError as exc:
         return JSONResponse(
             status_code=exc.status_code,

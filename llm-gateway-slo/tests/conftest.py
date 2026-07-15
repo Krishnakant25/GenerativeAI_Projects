@@ -85,12 +85,38 @@ def make_service(config, trace_store):
     """Factory: build a ChatService over a given provider dict. Optionally override the
     config (e.g. to enable retries) and inject a clock for breaker/throttle tests."""
 
-    def _make(providers: dict, cfg: GatewayConfig | None = None, clock=time.monotonic, cache=None):
+    def _make(
+        providers: dict,
+        cfg: GatewayConfig | None = None,
+        clock=time.monotonic,
+        cache=None,
+        budget=None,
+        rate_limiter=None,
+        alerter=None,
+    ):
         return ChatService(
-            cfg or config, providers, StaticChain(), trace_store, clock=clock, cache=cache
+            cfg or config,
+            providers,
+            StaticChain(),
+            trace_store,
+            clock=clock,
+            cache=cache,
+            budget=budget,
+            rate_limiter=rate_limiter,
+            alerter=alerter,
         )
 
     return _make
+
+
+@pytest.fixture
+async def budget_ledger(tmp_path):
+    from gateway.budget import BudgetLedger
+
+    ledger = BudgetLedger(str(tmp_path / "budget.db"))
+    await ledger.start()
+    yield ledger
+    await ledger.stop()
 
 
 @pytest.fixture

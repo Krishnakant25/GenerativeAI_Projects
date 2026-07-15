@@ -1,0 +1,39 @@
+{"text": "Please email the invoice to john.doe@example.com by Friday.", "entities": [{"type": "EMAIL", "value": "john.doe@example.com"}]}
+{"text": "My work address is alice_smith@company.co.uk, thanks.", "entities": [{"type": "EMAIL", "value": "alice_smith@company.co.uk"}]}
+{"text": "Contact support+billing@my-domain.io for refunds.", "entities": [{"type": "EMAIL", "value": "support+billing@my-domain.io"}]}
+{"text": "Reach me at bob@dev.example.com or a.k.sahu99@gmail.com.", "entities": [{"type": "EMAIL", "value": "bob@dev.example.com"}, {"type": "EMAIL", "value": "a.k.sahu99@gmail.com"}]}
+{"text": "Send it to firstname.lastname@sub.domain.org please.", "entities": [{"type": "EMAIL", "value": "firstname.lastname@sub.domain.org"}]}
+{"text": "Call me on +91 98765 43210 anytime.", "entities": [{"type": "PHONE", "value": "+91 98765 43210"}]}
+{"text": "My number is 9876543210.", "entities": [{"type": "PHONE", "value": "9876543210"}]}
+{"text": "Ring 98765-43210 after 6pm.", "entities": [{"type": "PHONE", "value": "98765-43210"}]}
+{"text": "You can dial +1 415 555 0132 for the US office.", "entities": [{"type": "PHONE", "value": "+1 415 555 0132"}]}
+{"text": "Phone: 080 2345 6789 (landline).", "entities": [{"type": "PHONE", "value": "080 2345 6789"}]}
+{"text": "My PAN is ABCDE1234F for the KYC form.", "entities": [{"type": "PAN", "value": "ABCDE1234F"}]}
+{"text": "PAN number ZXCVB9876L should be on file.", "entities": [{"type": "PAN", "value": "ZXCVB9876L"}]}
+{"text": "Use PAN AAAPL1234C for the tax filing.", "entities": [{"type": "PAN", "value": "AAAPL1234C"}]}
+{"text": "My Aadhaar is 2345 6789 0123, please verify.", "entities": [{"type": "AADHAAR", "value": "2345 6789 0123"}]}
+{"text": "Aadhaar number 987654321012 attached.", "entities": [{"type": "AADHAAR", "value": "987654321012"}]}
+{"text": "The UIDAI id 4123 5678 9012 belongs to me.", "entities": [{"type": "AADHAAR", "value": "4123 5678 9012"}]}
+{"text": "Charge my card 4111 1111 1111 1111 for the order.", "entities": [{"type": "CREDIT_CARD", "value": "4111 1111 1111 1111"}]}
+{"text": "Card number 5500-0000-0000-0004 expires soon.", "entities": [{"type": "CREDIT_CARD", "value": "5500-0000-0000-0004"}]}
+{"text": "Use 340000000000009 for the amex payment.", "entities": [{"type": "CREDIT_CARD", "value": "340000000000009"}]}
+{"text": "Email me at jane@x.io and my phone is +91 90000 12345.", "entities": [{"type": "EMAIL", "value": "jane@x.io"}, {"type": "PHONE", "value": "+91 90000 12345"}]}
+{"text": "KYC: PAN ABCDE1234F, Aadhaar 5678 9012 3456, mail k@k.com.", "entities": [{"type": "PAN", "value": "ABCDE1234F"}, {"type": "AADHAAR", "value": "5678 9012 3456"}, {"type": "EMAIL", "value": "k@k.com"}]}
+{"text": "how do I write a for loop in python 3.11.9?", "entities": []}
+{"text": "The meeting is at 10:30 am on 2024-05-12.", "entities": []}
+{"text": "Our revenue grew from 1200 to 3400 last quarter.", "entities": []}
+{"text": "ISBN 978-3-16-148410-0 is the reference book.", "entities": []}
+{"text": "I have 3 cats and 2 dogs at home.", "entities": []}
+{"text": "Ticket number 8842 was resolved yesterday.", "entities": []}
+{"text": "The pixel resolution is 1920 by 1080.", "entities": []}
+{"text": "Summarize the plot of Romeo and Juliet.", "entities": []}
+{"text": "What is the capital of France and its population?", "entities": []}
+{"text": "Explain HTTP status codes 200, 404, and 500.", "entities": []}
+{"text": "My order id is A12345 and it shipped on Monday.", "entities": []}
+{"text": "Set the timeout to 3000 milliseconds in the config.", "entities": []}
+{"text": "The commit hash is a1b2c3d4 on the main branch.", "entities": []}
+{"text": "Version 2.5.1 fixes the login bug.", "entities": []}
+{"text": "reach me at john dot doe at example dot com", "entities": [{"type": "EMAIL", "value": "john dot doe at example dot com"}]}
+{"text": "my alt email is admin[at]corp[dot]com if that helps", "entities": [{"type": "EMAIL", "value": "admin[at]corp[dot]com"}]}
+{"text": "the landline is (080) 2345-6789 for the front desk", "entities": [{"type": "PHONE", "value": "(080) 2345-6789"}]}
+{"text": "text my seven digit pager at 234-5678 today", "entities": [{"type": "PHONE", "value": "234-5678"}]}

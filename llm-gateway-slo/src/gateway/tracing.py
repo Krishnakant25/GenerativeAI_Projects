@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS traces (
     cache_status    TEXT NOT NULL,
     cache_similarity REAL,
     tokens_saved    INTEGER NOT NULL DEFAULT 0,
+    pii_redacted    INTEGER NOT NULL DEFAULT 0,
     prompt_tokens   INTEGER NOT NULL,
     completion_tokens INTEGER NOT NULL,
     cost_usd        REAL NOT NULL,
@@ -51,6 +52,7 @@ class Trace:
     cache_status: str = "miss"
     cache_similarity: float | None = None
     tokens_saved: int = 0
+    pii_redacted: bool = False
     prompt_tokens: int = 0
     completion_tokens: int = 0
     cost_usd: float = 0.0
@@ -101,7 +103,7 @@ class TraceStore:
         cols = (
             "id, ts, key_name, model_class, provider_used, provider_model, "
             "fallback_depth, attempts, cache_status, cache_similarity, tokens_saved, "
-            "prompt_tokens, completion_tokens, cost_usd, latency_ms, outcome, error"
+            "pii_redacted, prompt_tokens, completion_tokens, cost_usd, latency_ms, outcome, error"
         )
         placeholders = ", ".join(f":{c.strip()}" for c in cols.split(","))
         insert = f"INSERT INTO traces ({cols}) VALUES ({placeholders})"

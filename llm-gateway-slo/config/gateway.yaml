@@ -29,6 +29,21 @@ keys:
   - name: local-dev
     key: dev-key-local
     models: ["chat-default", "chat-fast"]
+    # Budgets (Phase 4). Omit a dimension for unlimited. requests/tokens are per-day,
+    # cost is per-month (UTC); counters persist across restarts.
+    budget:
+      requests_per_day: 5000
+      tokens_per_day: 2000000
+      usd_per_month: 5.0
+    # Token-bucket rate limit: refill rate_per_sec, bucket capacity burst.
+    rate_limit:
+      rate_per_sec: 20
+      burst: 40
+    # PII redaction: mode "redact" (reversible mask, default) or "block" (reject if found).
+    pii:
+      enabled: true
+      mode: redact
+    cache: true
 
 # Per-provider reliability knobs (Phase 2). Timeout is the per-call budget; the
 # circuit breaker opens after `fail_threshold` failures within `window_s`, then

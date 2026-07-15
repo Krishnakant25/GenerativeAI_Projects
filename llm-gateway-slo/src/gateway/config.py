@@ -24,11 +24,34 @@ class ModelClass(BaseModel):
     chain: list[ChainStep]
 
 
+class BudgetSettings(BaseModel):
+    """Per-key spend caps. ``None`` means unlimited for that dimension."""
+
+    requests_per_day: int | None = None
+    tokens_per_day: int | None = None
+    usd_per_month: float | None = None
+
+
+class RateLimitSettings(BaseModel):
+    """Token-bucket rate limit. ``rate_per_sec`` refill, ``burst`` bucket capacity."""
+
+    rate_per_sec: float
+    burst: int
+
+
+class PIISettings(BaseModel):
+    enabled: bool = True
+    mode: str = "redact"  # "redact" (reversible mask) | "block" (reject request)
+
+
 class KeyPolicy(BaseModel):
     name: str
     key_hash: str
     models: list[str]
     cache: bool = True  # per-key semantic-cache opt-out
+    budget: BudgetSettings = Field(default_factory=BudgetSettings)
+    rate_limit: RateLimitSettings | None = None
+    pii: PIISettings = Field(default_factory=PIISettings)
 
 
 class ProviderPrice(BaseModel):
@@ -108,6 +131,13 @@ def load_config(path: str | os.PathLike | None = None) -> GatewayConfig:
                 key_hash=key_hash,
                 models=entry["models"],
                 cache=entry.get("cache", True),
+                budget=BudgetSettings(**entry.get("budget", {})),
+                rate_limit=(
+                    RateLimitSettings(**entry["rate_limit"])
+                    if entry.get("rate_limit")
+                    else None
+                ),
+                pii=PIISettings(**entry.get("pii", {})),
             )
         )
 

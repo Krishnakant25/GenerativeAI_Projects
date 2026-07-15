@@ -13,17 +13,23 @@ phased build, and [`DECISIONS.md`](DECISIONS.md) for open decisions.
 
 ## Status
 
-**Phase 3 (semantic cache) — done.** Working today:
+**Phase 4 (budgets, keys, PII) — done.** Working today:
 
 - OpenAI-compatible `POST /v1/chat/completions` (non-streaming).
 - Provider adapters (Groq, Gemini, Ollama) over raw `httpx`, normalized to the OpenAI schema.
 - Static fallback chain via a pluggable `RoutingStrategy` interface.
 - **Per-provider circuit breakers** (closed/open/half-open), **retries with jittered backoff**,
   per-provider timeout budgets, and **proactive rate-limit skipping** (honours `Retry-After`).
-- **Semantic cache** — exact-match (hash) then MiniLM-embedding nearest-neighbor, with a
-  **threshold chosen from a labeled eval set** and a lexical **guard** against the antonym /
-  argument-swap false-hit class. Eval: [`docs/cache-eval.md`](docs/cache-eval.md) — **58% recall
-  at 0% false-hit** on the eval set. Per-key opt-out, TTL, cache metrics in every trace.
+- **Semantic cache** — exact-match (hash) then MiniLM-embedding nearest-neighbor, with an
+  eval-chosen threshold and a lexical **guard** against the antonym / argument-swap false-hit
+  class. Eval: [`docs/cache-eval.md`](docs/cache-eval.md) — **58% recall at 0% false-hit**.
+- **Budgets & keys** — persistent per-key spend counters (requests/tokens per day, $/month) that
+  survive restarts, enforced before any provider call; a **Hypothesis property test** proves no
+  concurrent interleaving can overspend. Token-bucket rate limits. 80% / breaker-open alerts
+  (logging by default, Telegram when configured).
+- **PII redaction** — local, pre-egress, reversible masking (email/phone/Aadhaar/PAN/card);
+  per-key `redact`/`block` policy. Eval: [`docs/pii-eval.md`](docs/pii-eval.md) — **86% recall**
+  with misses and over-redaction published (no 100% claims).
 - **Chaos suite** — scripted provider-kill scenarios asserting SLO-shaped behavior in CI
   (`tests/test_chaos.py`) → [`docs/chaos-report-01.md`](docs/chaos-report-01.md).
 - Per-request structured traces written async to SQLite.

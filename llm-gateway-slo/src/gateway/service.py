@@ -22,22 +22,26 @@ import time
 import uuid
 from collections.abc import Callable
 
+from gateway.alerts import Alerter
+from gateway.budget import BudgetExceeded, BudgetLedger, Reservation
 from gateway.cache import SemanticCache
-from gateway.config import GatewayConfig
+from gateway.config import GatewayConfig, KeyPolicy
+from gateway.pii import Redactor, restore
 from gateway.providers.base import (
     Provider,
     ProviderBadRequest,
     ProviderError,
     ProviderRateLimited,
 )
+from gateway.ratelimit import RateLimiter
 from gateway.reliability import CircuitBreaker, RetryPolicy
 from gateway.routing import RoutingStrategy
-from gateway.schemas import ChatCompletionRequest, ChatCompletionResponse, Usage
+from gateway.schemas import ChatCompletionRequest, ChatCompletionResponse, ChatMessage, Usage
 from gateway.tracing import Trace, TraceStore
 
 
 class GatewayError(Exception):
-    """No provider in the chain could satisfy the request."""
+    """The request could not be served (provider failure, budget, rate limit, or policy)."""
 
     def __init__(self, message: str, status_code: int = 502):
         super().__init__(message)
@@ -54,12 +58,18 @@ class ChatService:
         clock: Callable[[], float] = time.monotonic,
         rng: random.Random | None = None,
         cache: SemanticCache | None = None,
+        budget: BudgetLedger | None = None,
+        rate_limiter: RateLimiter | None = None,
+        alerter: Alerter | None = None,
     ):
         self._config = config
         self._providers = providers
         self._strategy = strategy
         self._traces = traces
         self._cache = cache
+        self._budget = budget
+        self._rate_limiter = rate_limiter
+        self._alerter = alerter
         self._clock = clock
         self._rng = rng or random.Random()
         self._retry = RetryPolicy(
@@ -89,7 +99,15 @@ class ChatService:
         request: ChatCompletionRequest,
         key_name: str | None = None,
         cache_enabled: bool = True,
+        policy: KeyPolicy | None = None,
     ) -> ChatCompletionResponse:
+        """Run the full request path. When ``policy`` is given, its budget / rate-limit / PII /
+        cache settings are enforced; the ``key_name``/``cache_enabled`` args are a lightweight
+        path for callers (and tests) that don't carry a full policy."""
+        if policy is not None:
+            key_name = policy.name
+            cache_enabled = policy.cache
+
         started = time.perf_counter()
         trace = Trace(
             id=f"trace-{uuid.uuid4().hex[:24]}",
@@ -97,8 +115,31 @@ class ChatService:
             key_name=key_name,
         )
 
-        # ④ Semantic cache — checked before any provider call. A hit costs one local
-        # embedding and returns immediately; the embedding is reused on a miss.
+        # ② Rate limit (burst protection) — cheapest gate, before any accounting.
+        rl = policy.rate_limit if policy is not None else None
+        if self._rate_limiter is not None and rl is not None and not self._rate_limiter.allow(
+            key_name, rl
+        ):
+            self._finish_error(trace, started, "rate limit exceeded")
+            raise GatewayError("rate limit exceeded", status_code=429)
+
+        # ② Budget — reserve a request slot; an exhausted key is rejected before any provider call.
+        reservation: Reservation | None = None
+        if self._budget is not None and policy is not None:
+            try:
+                reservation = await self._budget.admit(key_name, policy.budget)
+            except BudgetExceeded as exc:
+                self._finish_error(trace, started, str(exc))
+                raise GatewayError(str(exc), status_code=429) from exc
+
+        # ③ PII redaction (pre-egress) — mask before the prompt leaves; restore in the response.
+        request, mapping = self._redact(request, policy)
+        trace.pii_redacted = bool(mapping)
+        if mapping and policy is not None and policy.pii.mode == "block":
+            self._finish_error(trace, started, "request blocked: contains PII")
+            raise GatewayError("request blocked: contains PII", status_code=400)
+
+        # ④ Semantic cache — checked before any provider call, on the redacted request.
         embedding = None
         use_cache = self._cache is not None and cache_enabled
         trace.cache_status = "off" if not use_cache else "miss"
@@ -106,7 +147,9 @@ class ChatService:
             hit, embedding = await self._cache.lookup(request)
             if hit is not None:
                 self._finish_cache_hit(trace, started, hit)
-                return ChatCompletionResponse.of(request.model, hit.content, hit.usage)
+                await self._settle(reservation, 0, 0.0, policy)
+                content = restore(hit.content, mapping)
+                return ChatCompletionResponse.of(request.model, content, hit.usage)
 
         plan = self._strategy.plan(request.model, self._config)
         if not plan:
@@ -123,6 +166,7 @@ class ChatService:
                 continue
 
             breaker = self.breaker(attempt.provider)
+            was_closed = breaker.state.value == "closed"
             if not breaker.allow():
                 trace.attempts.append(f"{label} [{breaker.state.value}]")
                 last_error = f"provider '{attempt.provider}' circuit {breaker.state.value}"
@@ -138,16 +182,52 @@ class ChatService:
                 raise GatewayError(str(exc), status_code=400) from exc
             except ProviderError as exc:
                 last_error = str(exc)
+                await self._maybe_alert_breaker(attempt.provider, was_closed, breaker)
                 continue
 
             if use_cache and embedding is not None:
                 await self._cache.insert(request, result.content, result.usage, embedding)
+            cost = self._cost(attempt.provider, result.usage)
+            await self._settle(reservation, result.usage.total_tokens, cost, policy)
             self._finish_success(trace, started, attempt, result, depth)
-            return ChatCompletionResponse.of(request.model, result.content, result.usage)
+            return ChatCompletionResponse.of(
+                request.model, restore(result.content, mapping), result.usage
+            )
 
         detail = f"all providers failed for '{request.model}': {last_error}"
         self._finish_error(trace, started, detail, depth=len(plan) - 1)
         raise GatewayError(detail, status_code=502)
+
+    # -- policy helpers ----------------------------------------------------
+
+    def _redact(
+        self, request: ChatCompletionRequest, policy: KeyPolicy | None
+    ) -> tuple[ChatCompletionRequest, dict[str, str]]:
+        """Return a PII-redacted copy of the request plus the placeholder→value mapping.
+        A shared Redactor threads placeholders across messages so restoration is unambiguous."""
+        if policy is None or not policy.pii.enabled:
+            return request, {}
+        redactor = Redactor()
+        new_messages = []
+        for msg in request.messages:
+            content = redactor.feed(msg.content) if msg.content else msg.content
+            new_messages.append(ChatMessage(role=msg.role, content=content))
+        if not redactor.found:
+            return request, {}
+        redacted = request.model_copy(update={"messages": new_messages})
+        return redacted, dict(redactor.mapping)
+
+    async def _settle(self, reservation, tokens, cost, policy) -> None:
+        if reservation is None or self._budget is None or policy is None:
+            return
+        warned = await self._budget.settle(reservation, tokens, cost, policy.budget)
+        if warned and self._alerter is not None:
+            for dimension in warned:
+                await self._alerter.budget_warning(policy.name, dimension)
+
+    async def _maybe_alert_breaker(self, provider, was_closed, breaker) -> None:
+        if self._alerter is not None and was_closed and breaker.state.value == "open":
+            await self._alerter.breaker_opened(provider)
 
     async def _call_with_retry(
         self,

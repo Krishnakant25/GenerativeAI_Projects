@@ -4,18 +4,25 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-**Phases 0–3 complete** (`v0.1` core proxy + `v0.2` reliability + `v0.3` semantic cache). Design
-docs remain the source of truth for intent:
+**Phases 0–4 complete** (`v0.1` proxy + `v0.2` reliability + `v0.3` cache + `v0.4` budgets/PII).
+Design docs remain the source of truth for intent:
 - `ARCHITECTURE.md` — the product/system architecture (source of truth for design).
 - `PLAN.md` — six-phase build plan (Phase 0 → v1.0), each phase ends in a shippable release + published artifact.
 - `DECISIONS.md` — nine decisions (D1–D9), each with a chosen default.
 
 Built so far: OpenAI-compatible endpoint, provider adapters (Groq/OpenRouter/Gemini/Ollama),
-`RoutingStrategy` + `StaticChain`, per-provider circuit breakers + retries + timeout budgets +
-rate-limit skipping, async SQLite tracing, mock-provider harness, chaos suite, and the semantic
-cache (exact + MiniLM nearest-neighbor + eval-tuned threshold + antonym/swap guard). **Next up:
-Phase 4 (budgets, keys, PII).** When a decision in `DECISIONS.md` gets made, record it as an ADR
-in `docs/decisions/`. Do not silently deviate from a chosen default — surface it.
+`RoutingStrategy` + `StaticChain`, circuit breakers + retries + timeout budgets + rate-limit
+skipping, async SQLite tracing, mock-provider harness, chaos suite, semantic cache (exact + MiniLM
++ eval-tuned threshold + antonym/swap guard), persistent per-key **budgets** (with a Hypothesis
+property test), token-bucket **rate limits**, **PII redaction** (reversible, eval'd), and
+**alerts** (logging/Telegram). **Next up: Phase 5 (observability & status page).** When a decision
+in `DECISIONS.md` gets made, record it as an ADR in `docs/decisions/`. Do not silently deviate
+from a chosen default — surface it.
+
+**Request path order in `service.complete()`** (matches ARCHITECTURE.md): rate-limit → budget
+admit → PII redact → cache lookup → provider fallback chain → restore PII in response → settle
+budget → trace. `complete()` takes either a full `KeyPolicy` (enforces budget/rate/PII/cache) or
+the lightweight `key_name`/`cache_enabled` args (tests, no policy enforcement).
 
 **Eval-tuned constants are load-bearing:** the cache `similarity_threshold` (0.90) and the guard
 in `gateway/cache/guards.py` come from `docs/cache-eval.md`. If you change the embedder, dataset,
@@ -43,6 +50,7 @@ pytest tests/test_chaos.py::test_recovery_returns_traffic_to_primary   # a singl
 uvicorn gateway.main:app --reload --app-dir src   # run the gateway locally
 python chaos/run_chaos.py                     # regenerate the chaos report table
 python eval/run_cache_eval.py                 # re-tune cache threshold → docs/cache-eval.md
+python eval/run_pii_eval.py                   # PII recall/over-redaction → docs/pii-eval.md
 ```
 
 The semantic cache needs the `embeddings` extra for the real MiniLM model
