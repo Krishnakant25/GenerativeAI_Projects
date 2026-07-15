@@ -1,0 +1,54 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Current state
+
+**This repo is at planning stage — no code exists yet.** It contains three design documents only:
+- `ARCHITECTURE.md` — the product/system architecture (source of truth for design).
+- `PLAN.md` — six-phase build plan (Phase 0 → v1.0), each phase ends in a shippable release + published artifact.
+- `DECISIONS.md` — nine open decisions (D1–D9), each with a chosen default until overridden.
+
+Before writing any code, read all three. When a decision in `DECISIONS.md` gets made, it becomes an ADR in `docs/decisions/` (per Phase 0). Do not silently deviate from a chosen default — surface it.
+
+## What this project is
+
+A self-hostable **LLM gateway** — a reliability layer between applications and LLM providers (Groq / Gemini / OpenRouter / Mistral / local Ollama). It's a small-scale, production-*operated* rebuild of the LiteLLM/Portkey category. **The product is the operational evidence** — published SLOs, incident postmortems, and cost dashboards — not just the proxy code. This is a portfolio project; the git history, phase releases, and honest published metrics are deliberate deliverables.
+
+Companion repo: `../llm-router` is a pluggable routing strategy that plugs into the gateway's provider-selection step. Keep routing *intelligence* out of this repo — the gateway only exposes a `RoutingStrategy` interface (`static_chain` first).
+
+## Planned stack & commands
+
+No build/lint/test commands exist yet. Per `ARCHITECTURE.md §3` and `PLAN.md Phase 0`, the intended toolchain is:
+- Python 3.12 + FastAPI + async `httpx` (raw calls, thin per-provider adapters — no vendor SDKs).
+- `ruff` for lint, `pytest` for tests (incl. `hypothesis` property tests, `locust` for load tests).
+- `pyproject.toml` for packaging; Docker + docker-compose for deployment.
+- GitHub Actions CI: lint + unit + integration (against a mock provider) on every PR.
+
+When scaffolding, establish these so `ruff check`, `pytest`, and the CI workflow work from Phase 0 onward.
+
+## Architecture — the request path (ARCHITECTURE.md §2)
+
+A request to `POST /v1/chat/completions` (OpenAI-compatible) flows through, in order:
+1. **Auth & key resolution** — gateway-issued keys hashed at rest, each mapped to config (allowed models, budgets, cache/redaction policy).
+2. **Budget + rate-limit check** — token-bucket + running spend counters, checked *before* any provider call so an exhausted key costs nothing. **Budget state must persist across restarts.**
+3. **PII redaction (pre-egress)** — mask PII locally *before* the prompt leaves for an external API; reversible `<PII_EMAIL_1>` placeholders restored in the response.
+4. **Semantic cache** — exact-match (hash) first, then MiniLM embeddings + in-process FAISS nearest-neighbor. A wrong cache hit is worse than a slow answer, so this is gated by a false-hit eval suite.
+5. **Provider selection + fallback chain** — ordered chain per model class, per-provider circuit breakers (closed/open/half-open), optional hedged retries. Ollama (local) is the last-resort fallback.
+6. **Response normalization** — all providers mapped back to the OpenAI response schema, including token usage and SSE streaming pass-through.
+7. **Metering & tracing** — every request writes one structured trace (async, off the request path) to SQLite (WAL) → Postgres when deployed.
+
+Control plane (out of request path): public **status page** (must stay up when the data plane is degraded), **admin dashboard** (config as git-tracked versioned YAML, not DB mutations), and **Telegram alerting**.
+
+## Non-obvious constraints (do not violate these)
+
+- **OpenAI compatibility is non-negotiable** — clients point their existing SDK at the gateway by changing only `base_url`. Zero client code changes.
+- **Async everywhere** — this is a proxy; observability/tracing must never add user-facing latency (writes are async).
+- **The mock-provider harness (Phase 1) is the backbone of all later testing** — it simulates 429s, 500s, timeouts, malformed JSON, slow streaming. Chaos and integration suites build on it.
+- **Config changes are deploys, not runtime DB edits** — provider chains and per-key config live in versioned YAML that's git-tracked.
+- **Published metrics are honest** — eval reports publish the *misses* and their analysis; no "100%" claims. A missed SLO becomes a blameless postmortem in `docs/postmortems/`, which is a feature.
+- **CI gates regressions in published metrics** — changes touching cache, redaction, or routing must pass the relevant eval suite; a regression blocks merge.
+
+## Explicit non-goals (ARCHITECTURE.md §6)
+
+No fine-tuning, no RAG, no agent features (pure infrastructure). No multi-node horizontal scaling (single-node + SQLite/Postgres). No billing/payments (budgets meter cost, they don't charge). No UI polish beyond a clean status page.

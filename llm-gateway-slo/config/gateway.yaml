@@ -1,0 +1,44 @@
+# Gateway config. Config changes are git-tracked deploys, not runtime DB mutations
+# (ARCHITECTURE.md §control-plane). Provider API keys live in .env, never here.
+
+# Model classes a client can request. Each resolves to an ordered fallback chain:
+# the gateway tries providers top-to-bottom until one succeeds. Ollama (local) is the
+# last resort and costs $0.
+models:
+  chat-default:
+    chain:
+      - provider: groq
+        model: llama-3.3-70b-versatile
+      - provider: gemini
+        model: gemini-2.5-flash
+      - provider: ollama
+        model: llama3.2:3b
+
+  chat-fast:
+    chain:
+      - provider: groq
+        model: llama-3.1-8b-instant
+      - provider: ollama
+        model: llama3.2:3b
+
+# Gateway API keys. Phase 1 keeps this simple: a key grants access to listed model
+# classes. Budgets/rate-limits/redaction policy attach here in Phase 4.
+# Keys are matched by SHA-256 hash so the plaintext never sits in memory after startup.
+# Plaintext shown here for local dev only; production loads hashed keys.
+keys:
+  - name: local-dev
+    key: dev-key-local
+    models: ["chat-default", "chat-fast"]
+
+# Per-provider price table ($ per 1M tokens). Local providers are free.
+# Used for cost metering in traces (ARCHITECTURE.md step 7).
+pricing:
+  groq:
+    input_per_mtok: 0.59
+    output_per_mtok: 0.79
+  gemini:
+    input_per_mtok: 0.30
+    output_per_mtok: 2.50
+  ollama:
+    input_per_mtok: 0.0
+    output_per_mtok: 0.0

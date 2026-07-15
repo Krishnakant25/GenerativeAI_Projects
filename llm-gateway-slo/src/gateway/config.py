@@ -1,0 +1,81 @@
+"""Load and validate gateway configuration (YAML + environment).
+
+Config is loaded once at startup. Provider secrets come from the environment; routing
+and key policy come from the YAML file so config changes are git-tracked deploys.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+from functools import lru_cache
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, Field
+
+
+class ChainStep(BaseModel):
+    provider: str
+    model: str
+
+
+class ModelClass(BaseModel):
+    chain: list[ChainStep]
+
+
+class KeyPolicy(BaseModel):
+    name: str
+    key_hash: str
+    models: list[str]
+
+
+class ProviderPrice(BaseModel):
+    input_per_mtok: float = 0.0
+    output_per_mtok: float = 0.0
+
+
+class GatewayConfig(BaseModel):
+    models: dict[str, ModelClass]
+    keys: list[KeyPolicy] = Field(default_factory=list)
+    pricing: dict[str, ProviderPrice] = Field(default_factory=dict)
+
+    def resolve_key(self, presented: str) -> KeyPolicy | None:
+        """Match a presented plaintext key against configured hashes (constant work)."""
+        digest = _hash_key(presented)
+        for policy in self.keys:
+            if policy.key_hash == digest:
+                return policy
+        return None
+
+    def price_for(self, provider: str) -> ProviderPrice:
+        return self.pricing.get(provider, ProviderPrice())
+
+
+def _hash_key(key: str) -> str:
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+def load_config(path: str | os.PathLike | None = None) -> GatewayConfig:
+    """Parse the YAML config. Accepts either plaintext ``key`` or precomputed
+    ``key_hash`` per entry; plaintext is hashed on load so it never persists in memory."""
+    cfg_path = Path(path or os.getenv("GATEWAY_CONFIG_PATH", "config/gateway.yaml"))
+    raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+
+    keys = []
+    for entry in raw.get("keys", []):
+        key_hash = entry.get("key_hash")
+        if not key_hash and entry.get("key"):
+            key_hash = _hash_key(entry["key"])
+        keys.append(KeyPolicy(name=entry["name"], key_hash=key_hash, models=entry["models"]))
+
+    return GatewayConfig(
+        models={name: ModelClass(**spec) for name, spec in raw.get("models", {}).items()},
+        keys=keys,
+        pricing={p: ProviderPrice(**v) for p, v in raw.get("pricing", {}).items()},
+    )
+
+
+@lru_cache
+def get_config() -> GatewayConfig:
+    return load_config()

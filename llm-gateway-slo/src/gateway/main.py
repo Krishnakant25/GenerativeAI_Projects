@@ -1,0 +1,97 @@
+"""FastAPI application: OpenAI-compatible surface + gateway wiring.
+
+Auth resolves the ``Authorization: Bearer <gateway-key>`` header to a key policy, then
+the request path runs in :class:`~gateway.service.ChatService`. Providers, config, routing
+strategy, and the trace store are constructed once at startup and held on ``app.state`` so
+they can be swapped in tests.
+"""
+
+from __future__ import annotations
+
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
+
+from gateway.config import GatewayConfig, KeyPolicy, get_config
+from gateway.providers import build_default_registry
+from gateway.routing import StaticChain
+from gateway.schemas import ChatCompletionRequest, error_body
+from gateway.service import ChatService, GatewayError
+from gateway.tracing import TraceStore
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Only build the default wiring if a test harness hasn't pre-populated app.state.
+    if not getattr(app.state, "configured", False):
+        config = get_config()
+        traces = TraceStore(os.getenv("GATEWAY_TRACE_DB", "data/traces.db"))
+        await traces.start()
+        _configure(app, config, build_default_registry(), traces)
+    yield
+    traces: TraceStore | None = getattr(app.state, "traces", None)
+    if traces is not None:
+        await traces.stop()
+    for provider in getattr(app.state, "providers", {}).values():
+        await provider.aclose()
+
+
+def _configure(app: FastAPI, config: GatewayConfig, providers, traces) -> None:
+    app.state.config = config
+    app.state.providers = providers
+    app.state.traces = traces
+    app.state.service = ChatService(config, providers, StaticChain(), traces)
+    app.state.configured = True
+
+
+app = FastAPI(title="llm-gateway-slo", version="0.1.0", lifespan=lifespan)
+
+
+def resolve_key(
+    request: Request, authorization: str | None = Header(default=None)
+) -> KeyPolicy:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(401, detail=error_body("missing bearer token", "auth_error"))
+    presented = authorization.split(" ", 1)[1].strip()
+    policy = request.app.state.config.resolve_key(presented)
+    if policy is None:
+        raise HTTPException(401, detail=error_body("invalid API key", "auth_error"))
+    return policy
+
+
+@app.get("/health")
+async def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.post("/v1/chat/completions")
+async def chat_completions(
+    body: ChatCompletionRequest,
+    request: Request,
+    policy: KeyPolicy = Depends(resolve_key),  # noqa: B008 (FastAPI dependency pattern)
+):
+    if body.stream:
+        # Streaming (SSE) lands in Phase 1's second half; reject clearly until then.
+        raise HTTPException(
+            400, detail=error_body("streaming not yet supported", "invalid_request_error")
+        )
+    if body.model not in policy.models:
+        raise HTTPException(
+            403,
+            detail=error_body(
+                f"key '{policy.name}' not permitted to use model '{body.model}'",
+                "permission_error",
+            ),
+        )
+
+    service: ChatService = request.app.state.service
+    try:
+        result = await service.complete(body, key_name=policy.name)
+    except GatewayError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=error_body(str(exc), "gateway_error"),
+        )
+    return result.model_dump()

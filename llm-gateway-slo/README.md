@@ -1,0 +1,76 @@
+# llm-gateway-slo
+
+A self-hostable **reliability layer** between your application and LLM providers
+(Groq / Gemini / OpenRouter / local Ollama). One OpenAI-compatible endpoint, with
+fallbacks, budgets, a semantic cache, PII redaction, and **published SLOs** —
+guarantees the providers themselves don't give you.
+
+> Small-scale rebuild of the LiteLLM / Portkey category, engineered and *operated*
+> like production. The SLOs, incident postmortems, and cost dashboards are the product.
+
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full design, [`PLAN.md`](PLAN.md) for the
+phased build, and [`DECISIONS.md`](DECISIONS.md) for open decisions.
+
+## Status
+
+**Phase 1 (core proxy) — in progress.** Working today:
+
+- OpenAI-compatible `POST /v1/chat/completions` (non-streaming).
+- Provider adapters (Groq, Gemini, Ollama) over raw `httpx`, normalized to the OpenAI schema.
+- Static fallback chain via a pluggable `RoutingStrategy` interface.
+- Per-request structured traces written async to SQLite.
+- Mock-provider test harness (configurable failures/latency) driving integration tests.
+
+## SLOs (aspirational — not yet measured)
+
+| SLO | Target |
+|---|---|
+| Availability | 99.5% monthly |
+| Latency | p95 < 3.5s (non-streaming, ≤1k output tokens) |
+| Budget enforcement | 100% |
+| Failover time | < 2s |
+
+These are targets, not measurements. Real numbers land in Phase 5 (status page) with a public URL.
+
+## Quickstart
+
+```bash
+python -m venv .venv && . .venv/Scripts/activate   # Windows; use .venv/bin/activate on Linux/macOS
+pip install -e ".[dev]"
+cp .env.example .env                               # fill in provider keys (all optional)
+uvicorn gateway.main:app --reload --app-dir src
+```
+
+Point any OpenAI SDK at it:
+
+```python
+from openai import OpenAI
+client = OpenAI(base_url="http://localhost:8000/v1", api_key="dev-key-local")
+resp = client.chat.completions.create(
+    model="chat-default",
+    messages=[{"role": "user", "content": "Hello"}],
+)
+print(resp.choices[0].message.content)
+```
+
+`model` is a gateway **model class** (see `config/gateway.yaml`), not a provider model — the
+gateway resolves it to a provider fallback chain.
+
+## Development
+
+```bash
+ruff check .        # lint
+ruff format .       # format
+pytest              # tests (integration tests run against the in-process mock provider — no keys needed)
+pytest tests/test_chat_completions.py::test_fallback_on_provider_error   # single test
+```
+
+## Non-goals
+
+No fine-tuning, no RAG, no agent features (pure infrastructure). No multi-node scaling
+(single node + SQLite/Postgres). No billing. Routing *intelligence* lives in a companion repo
+(`../llm-router`) behind the `RoutingStrategy` interface.
+
+## License
+
+MIT.
