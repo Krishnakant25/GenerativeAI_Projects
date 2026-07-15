@@ -82,6 +82,12 @@ cache:
   ttl_s: 86400        # 24h
   max_entries: 10000
 
+# Published SLO targets (Phase 5). The status page grades measured numbers against these.
+slo:
+  availability_target: 0.995   # 99.5% monthly
+  latency_p95_ms: 3500         # p95 < 3.5s, non-streaming
+  window_days: 30
+
 # Per-provider price table ($ per 1M tokens). Local providers are free.
 # Used for cost metering in traces (ARCHITECTURE.md step 7).
 pricing:

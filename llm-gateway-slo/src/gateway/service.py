@@ -94,6 +94,12 @@ class ChatService:
             self._breakers[provider] = breaker
         return breaker
 
+    def all_breakers(self) -> dict[str, CircuitBreaker]:
+        """Breakers for every configured provider (created on demand), for /metrics & /status."""
+        for name in self._providers:
+            self.breaker(name)
+        return dict(self._breakers)
+
     async def complete(
         self,
         request: ChatCompletionRequest,
@@ -120,7 +126,7 @@ class ChatService:
         if self._rate_limiter is not None and rl is not None and not self._rate_limiter.allow(
             key_name, rl
         ):
-            self._finish_error(trace, started, "rate limit exceeded")
+            self._finish_error(trace, started, "rate limit exceeded", kind="client_error")
             raise GatewayError("rate limit exceeded", status_code=429)
 
         # ② Budget — reserve a request slot; an exhausted key is rejected before any provider call.
@@ -129,14 +135,14 @@ class ChatService:
             try:
                 reservation = await self._budget.admit(key_name, policy.budget)
             except BudgetExceeded as exc:
-                self._finish_error(trace, started, str(exc))
+                self._finish_error(trace, started, str(exc), kind="client_error")
                 raise GatewayError(str(exc), status_code=429) from exc
 
         # ③ PII redaction (pre-egress) — mask before the prompt leaves; restore in the response.
         request, mapping = self._redact(request, policy)
         trace.pii_redacted = bool(mapping)
         if mapping and policy is not None and policy.pii.mode == "block":
-            self._finish_error(trace, started, "request blocked: contains PII")
+            self._finish_error(trace, started, "request blocked: contains PII", kind="client_error")
             raise GatewayError("request blocked: contains PII", status_code=400)
 
         # ④ Semantic cache — checked before any provider call, on the redacted request.
@@ -153,7 +159,9 @@ class ChatService:
 
         plan = self._strategy.plan(request.model, self._config)
         if not plan:
-            self._finish_error(trace, started, f"unknown model class '{request.model}'")
+            self._finish_error(
+                trace, started, f"unknown model class '{request.model}'", kind="client_error"
+            )
             raise GatewayError(f"unknown model class '{request.model}'", status_code=404)
 
         last_error = "no providers attempted"
@@ -178,7 +186,7 @@ class ChatService:
             except ProviderBadRequest as exc:
                 # The request itself is invalid; fallback won't help, and it's not a
                 # provider-health signal, so the breaker is untouched. Fail fast.
-                self._finish_error(trace, started, str(exc), depth=depth)
+                self._finish_error(trace, started, str(exc), depth=depth, kind="client_error")
                 raise GatewayError(str(exc), status_code=400) from exc
             except ProviderError as exc:
                 last_error = str(exc)
@@ -291,10 +299,14 @@ class ChatService:
         trace.outcome = "success"
         self._emit(trace)
 
-    def _finish_error(self, trace, started, error: str, depth: int = 0) -> None:
+    def _finish_error(
+        self, trace, started, error: str, depth: int = 0, kind: str = "provider_error"
+    ) -> None:
+        # ``provider_error`` counts against availability; ``client_error`` (budget, rate limit,
+        # PII block, bad request) is the caller's fault and is excluded from the SLO.
         trace.fallback_depth = depth
         trace.latency_ms = (time.perf_counter() - started) * 1000
-        trace.outcome = "error"
+        trace.outcome = kind
         trace.error = error
         self._emit(trace)
 

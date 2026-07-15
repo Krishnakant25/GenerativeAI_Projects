@@ -76,6 +76,15 @@ class TraceStore:
         self._db: aiosqlite.Connection | None = None
         self._worker: asyncio.Task | None = None
 
+    @property
+    def db_path(self) -> str:
+        return self._db_path
+
+    async def flush(self) -> None:
+        """Block until all queued traces are written (used by the status/metrics read path
+        and tests that need to observe just-written traces)."""
+        await self._queue.join()
+
     async def start(self) -> None:
         self._db = await aiosqlite.connect(self._db_path)
         await self._db.execute("PRAGMA journal_mode=WAL")

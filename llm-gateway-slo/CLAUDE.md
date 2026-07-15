@@ -4,8 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-**Phases 0–4 complete** (`v0.1` proxy + `v0.2` reliability + `v0.3` cache + `v0.4` budgets/PII).
-Design docs remain the source of truth for intent:
+**Phases 0–5 complete** (`v0.1` proxy → `v0.5` observability). Design docs remain the source of
+truth for intent:
 - `ARCHITECTURE.md` — the product/system architecture (source of truth for design).
 - `PLAN.md` — six-phase build plan (Phase 0 → v1.0), each phase ends in a shippable release + published artifact.
 - `DECISIONS.md` — nine decisions (D1–D9), each with a chosen default.
@@ -13,11 +13,19 @@ Design docs remain the source of truth for intent:
 Built so far: OpenAI-compatible endpoint, provider adapters (Groq/OpenRouter/Gemini/Ollama),
 `RoutingStrategy` + `StaticChain`, circuit breakers + retries + timeout budgets + rate-limit
 skipping, async SQLite tracing, mock-provider harness, chaos suite, semantic cache (exact + MiniLM
-+ eval-tuned threshold + antonym/swap guard), persistent per-key **budgets** (with a Hypothesis
-property test), token-bucket **rate limits**, **PII redaction** (reversible, eval'd), and
-**alerts** (logging/Telegram). **Next up: Phase 5 (observability & status page).** When a decision
-in `DECISIONS.md` gets made, record it as an ADR in `docs/decisions/`. Do not silently deviate
-from a chosen default — surface it.
++ eval-tuned threshold + antonym/swap guard), persistent per-key **budgets** (Hypothesis property
+test), token-bucket **rate limits**, **PII redaction** (reversible, eval'd), **alerts**
+(logging/Telegram), and **observability** (`/metrics` Prometheus, self-rendered `/status`,
+`/admin/overview`, SLO grading, incident history from postmortems). **Next up: Phase 6 (deploy,
+dogfood, operate — the public URL, load test, and real ops history).** When a decision in
+`DECISIONS.md` gets made, record it as an ADR in `docs/decisions/`. Do not silently deviate from a
+chosen default — surface it.
+
+**Observability reads, never blocks the write path:** `Analytics` opens its own read connection to
+the trace DB (WAL); the request path only ever enqueues traces. `/metrics` and `/status` call
+`traces.flush()` first so they reflect just-written traffic. Availability = success / (success +
+`provider_error`); `client_error` traces (budget/rate/PII/bad-request) are excluded — set the right
+`kind` in `_finish_error` when adding new rejection paths.
 
 **Request path order in `service.complete()`** (matches ARCHITECTURE.md): rate-limit → budget
 admit → PII redact → cache lookup → provider fallback chain → restore PII in response → settle

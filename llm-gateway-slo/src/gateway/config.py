@@ -78,6 +78,14 @@ class RetrySettings(BaseModel):
     max_delay_s: float = 1.0
 
 
+class SLOSettings(BaseModel):
+    """Published SLO targets (ARCHITECTURE.md §1). The status page grades against these."""
+
+    availability_target: float = 0.995
+    latency_p95_ms: float = 3500.0
+    window_days: int = 30
+
+
 class CacheSettings(BaseModel):
     enabled: bool = True
     embedder: str = "sentence-transformers"  # or "hashing" (offline/tests)
@@ -94,6 +102,7 @@ class GatewayConfig(BaseModel):
     providers: dict[str, ProviderSettings] = Field(default_factory=dict)
     retry: RetrySettings = Field(default_factory=RetrySettings)
     cache: CacheSettings = Field(default_factory=CacheSettings)
+    slo: SLOSettings = Field(default_factory=SLOSettings)
 
     def provider_settings(self, provider: str) -> ProviderSettings:
         return self.providers.get(provider, ProviderSettings())
@@ -148,6 +157,7 @@ def load_config(path: str | os.PathLike | None = None) -> GatewayConfig:
         providers={p: ProviderSettings(**v) for p, v in raw.get("providers", {}).items()},
         retry=RetrySettings(**raw.get("retry", {})),
         cache=CacheSettings(**raw.get("cache", {})),
+        slo=SLOSettings(**raw.get("slo", {})),
     )
 
 

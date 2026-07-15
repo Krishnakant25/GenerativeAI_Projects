@@ -13,7 +13,7 @@ phased build, and [`DECISIONS.md`](DECISIONS.md) for open decisions.
 
 ## Status
 
-**Phase 4 (budgets, keys, PII) — done.** Working today:
+**Phase 5 (observability & status page) — done.** Working today:
 
 - OpenAI-compatible `POST /v1/chat/completions` (non-streaming).
 - Provider adapters (Groq, Gemini, Ollama) over raw `httpx`, normalized to the OpenAI schema.
@@ -30,10 +30,19 @@ phased build, and [`DECISIONS.md`](DECISIONS.md) for open decisions.
 - **PII redaction** — local, pre-egress, reversible masking (email/phone/Aadhaar/PAN/card);
   per-key `redact`/`block` policy. Eval: [`docs/pii-eval.md`](docs/pii-eval.md) — **86% recall**
   with misses and over-redaction published (no 100% claims).
+- **Observability** — `GET /metrics` (Prometheus text format), a self-rendered public **`GET
+  /status`** page (SLO compliance graded against targets, per-provider health, cache hit rate,
+  cost, and incident history rendered from postmortems), and a minimal **`GET /admin/overview`**
+  (per-key budget snapshots + live traffic tail). Availability counts server failures only;
+  policy rejections don't count against the SLO.
 - **Chaos suite** — scripted provider-kill scenarios asserting SLO-shaped behavior in CI
   (`tests/test_chaos.py`) → [`docs/chaos-report-01.md`](docs/chaos-report-01.md).
 - Per-request structured traces written async to SQLite.
 - Mock-provider test harness (configurable failures/latency) driving integration tests.
+
+Incidents are part of the product: see the first real postmortem,
+[`docs/postmortems/2026-07-15-ollama-cold-start-latency.md`](docs/postmortems/2026-07-15-ollama-cold-start-latency.md),
+found while validating the status page. The public URL itself lands in Phase 6 (deploy).
 
 The real embedder (`all-MiniLM-L6-v2`) needs the `embeddings` extra
 (`pip install -e ".[dev,embeddings]"`); without it, set `cache.embedder: hashing` in
