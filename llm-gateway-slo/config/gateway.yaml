@@ -53,6 +53,20 @@ retry:
   base_delay_s: 0.1
   max_delay_s: 1.0
 
+# Semantic cache (Phase 3). Exact-match (prompt hash) is checked first and is free;
+# semantic match embeds the prompt (local MiniLM) and serves a cached response only
+# above `similarity_threshold`. The threshold is chosen from a labeled eval set
+# (docs/cache-eval.md), not guessed — a wrong hit is worse than a slow answer.
+# Set embedder: hashing to run fully offline (no model download); it is not
+# semantically smart and is intended for tests/CI.
+cache:
+  enabled: true
+  embedder: sentence-transformers
+  model_name: all-MiniLM-L6-v2
+  similarity_threshold: 0.90   # chosen operating point (0% false-hit) — see docs/cache-eval.md
+  ttl_s: 86400        # 24h
+  max_entries: 10000
+
 # Per-provider price table ($ per 1M tokens). Local providers are free.
 # Used for cost metering in traces (ARCHITECTURE.md step 7).
 pricing:

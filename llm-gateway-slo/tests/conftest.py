@@ -85,8 +85,10 @@ def make_service(config, trace_store):
     """Factory: build a ChatService over a given provider dict. Optionally override the
     config (e.g. to enable retries) and inject a clock for breaker/throttle tests."""
 
-    def _make(providers: dict, cfg: GatewayConfig | None = None, clock=time.monotonic):
-        return ChatService(cfg or config, providers, StaticChain(), trace_store, clock=clock)
+    def _make(providers: dict, cfg: GatewayConfig | None = None, clock=time.monotonic, cache=None):
+        return ChatService(
+            cfg or config, providers, StaticChain(), trace_store, clock=clock, cache=cache
+        )
 
     return _make
 

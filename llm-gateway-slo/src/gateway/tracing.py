@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS traces (
     fallback_depth  INTEGER NOT NULL,
     attempts        TEXT NOT NULL,
     cache_status    TEXT NOT NULL,
+    cache_similarity REAL,
+    tokens_saved    INTEGER NOT NULL DEFAULT 0,
     prompt_tokens   INTEGER NOT NULL,
     completion_tokens INTEGER NOT NULL,
     cost_usd        REAL NOT NULL,
@@ -47,6 +49,8 @@ class Trace:
     fallback_depth: int = 0
     attempts: list[str] = field(default_factory=list)
     cache_status: str = "miss"
+    cache_similarity: float | None = None
+    tokens_saved: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
     cost_usd: float = 0.0
@@ -96,8 +100,8 @@ class TraceStore:
         assert self._db is not None
         cols = (
             "id, ts, key_name, model_class, provider_used, provider_model, "
-            "fallback_depth, attempts, cache_status, prompt_tokens, completion_tokens, "
-            "cost_usd, latency_ms, outcome, error"
+            "fallback_depth, attempts, cache_status, cache_similarity, tokens_saved, "
+            "prompt_tokens, completion_tokens, cost_usd, latency_ms, outcome, error"
         )
         placeholders = ", ".join(f":{c.strip()}" for c in cols.split(","))
         insert = f"INSERT INTO traces ({cols}) VALUES ({placeholders})"

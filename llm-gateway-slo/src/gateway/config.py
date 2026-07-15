@@ -28,6 +28,7 @@ class KeyPolicy(BaseModel):
     name: str
     key_hash: str
     models: list[str]
+    cache: bool = True  # per-key semantic-cache opt-out
 
 
 class ProviderPrice(BaseModel):
@@ -54,12 +55,22 @@ class RetrySettings(BaseModel):
     max_delay_s: float = 1.0
 
 
+class CacheSettings(BaseModel):
+    enabled: bool = True
+    embedder: str = "sentence-transformers"  # or "hashing" (offline/tests)
+    model_name: str = "all-MiniLM-L6-v2"
+    similarity_threshold: float = 0.90  # chosen operating point, see docs/cache-eval.md
+    ttl_s: float = 86_400.0
+    max_entries: int = 10_000
+
+
 class GatewayConfig(BaseModel):
     models: dict[str, ModelClass]
     keys: list[KeyPolicy] = Field(default_factory=list)
     pricing: dict[str, ProviderPrice] = Field(default_factory=dict)
     providers: dict[str, ProviderSettings] = Field(default_factory=dict)
     retry: RetrySettings = Field(default_factory=RetrySettings)
+    cache: CacheSettings = Field(default_factory=CacheSettings)
 
     def provider_settings(self, provider: str) -> ProviderSettings:
         return self.providers.get(provider, ProviderSettings())
@@ -91,7 +102,14 @@ def load_config(path: str | os.PathLike | None = None) -> GatewayConfig:
         key_hash = entry.get("key_hash")
         if not key_hash and entry.get("key"):
             key_hash = _hash_key(entry["key"])
-        keys.append(KeyPolicy(name=entry["name"], key_hash=key_hash, models=entry["models"]))
+        keys.append(
+            KeyPolicy(
+                name=entry["name"],
+                key_hash=key_hash,
+                models=entry["models"],
+                cache=entry.get("cache", True),
+            )
+        )
 
     return GatewayConfig(
         models={name: ModelClass(**spec) for name, spec in raw.get("models", {}).items()},
@@ -99,6 +117,7 @@ def load_config(path: str | os.PathLike | None = None) -> GatewayConfig:
         pricing={p: ProviderPrice(**v) for p, v in raw.get("pricing", {}).items()},
         providers={p: ProviderSettings(**v) for p, v in raw.get("providers", {}).items()},
         retry=RetrySettings(**raw.get("retry", {})),
+        cache=CacheSettings(**raw.get("cache", {})),
     )
 
 

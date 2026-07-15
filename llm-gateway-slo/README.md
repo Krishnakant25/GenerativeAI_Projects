@@ -13,18 +13,25 @@ phased build, and [`DECISIONS.md`](DECISIONS.md) for open decisions.
 
 ## Status
 
-**Phase 2 (reliability layer) — done.** Working today:
+**Phase 3 (semantic cache) — done.** Working today:
 
 - OpenAI-compatible `POST /v1/chat/completions` (non-streaming).
 - Provider adapters (Groq, Gemini, Ollama) over raw `httpx`, normalized to the OpenAI schema.
 - Static fallback chain via a pluggable `RoutingStrategy` interface.
 - **Per-provider circuit breakers** (closed/open/half-open), **retries with jittered backoff**,
   per-provider timeout budgets, and **proactive rate-limit skipping** (honours `Retry-After`).
+- **Semantic cache** — exact-match (hash) then MiniLM-embedding nearest-neighbor, with a
+  **threshold chosen from a labeled eval set** and a lexical **guard** against the antonym /
+  argument-swap false-hit class. Eval: [`docs/cache-eval.md`](docs/cache-eval.md) — **58% recall
+  at 0% false-hit** on the eval set. Per-key opt-out, TTL, cache metrics in every trace.
 - **Chaos suite** — scripted provider-kill scenarios asserting SLO-shaped behavior in CI
-  (`tests/test_chaos.py`), plus a report generator (`chaos/run_chaos.py`) →
-  [`docs/chaos-report-01.md`](docs/chaos-report-01.md).
+  (`tests/test_chaos.py`) → [`docs/chaos-report-01.md`](docs/chaos-report-01.md).
 - Per-request structured traces written async to SQLite.
 - Mock-provider test harness (configurable failures/latency) driving integration tests.
+
+The real embedder (`all-MiniLM-L6-v2`) needs the `embeddings` extra
+(`pip install -e ".[dev,embeddings]"`); without it, set `cache.embedder: hashing` in
+`config/gateway.yaml` to run fully offline (tests do this).
 
 ## SLOs (aspirational — not yet measured)
 

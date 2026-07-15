@@ -4,17 +4,23 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-**Phases 0–2 complete** (`v0.1` core proxy + `v0.2` reliability layer). Design docs remain the
-source of truth for intent:
+**Phases 0–3 complete** (`v0.1` core proxy + `v0.2` reliability + `v0.3` semantic cache). Design
+docs remain the source of truth for intent:
 - `ARCHITECTURE.md` — the product/system architecture (source of truth for design).
 - `PLAN.md` — six-phase build plan (Phase 0 → v1.0), each phase ends in a shippable release + published artifact.
 - `DECISIONS.md` — nine decisions (D1–D9), each with a chosen default.
 
 Built so far: OpenAI-compatible endpoint, provider adapters (Groq/OpenRouter/Gemini/Ollama),
 `RoutingStrategy` + `StaticChain`, per-provider circuit breakers + retries + timeout budgets +
-rate-limit skipping, async SQLite tracing, mock-provider harness, and a chaos suite. **Next up:
-Phase 3 (semantic cache).** When a decision in `DECISIONS.md` gets made, record it as an ADR in
-`docs/decisions/`. Do not silently deviate from a chosen default — surface it.
+rate-limit skipping, async SQLite tracing, mock-provider harness, chaos suite, and the semantic
+cache (exact + MiniLM nearest-neighbor + eval-tuned threshold + antonym/swap guard). **Next up:
+Phase 4 (budgets, keys, PII).** When a decision in `DECISIONS.md` gets made, record it as an ADR
+in `docs/decisions/`. Do not silently deviate from a chosen default — surface it.
+
+**Eval-tuned constants are load-bearing:** the cache `similarity_threshold` (0.90) and the guard
+in `gateway/cache/guards.py` come from `docs/cache-eval.md`. If you change the embedder, dataset,
+or guard, re-run `python eval/run_cache_eval.py` and update the threshold to the reported
+operating point — don't hand-edit it.
 
 ## What this project is
 
@@ -36,7 +42,12 @@ pytest tests/test_breaker.py -q               # a single test file
 pytest tests/test_chaos.py::test_recovery_returns_traffic_to_primary   # a single test
 uvicorn gateway.main:app --reload --app-dir src   # run the gateway locally
 python chaos/run_chaos.py                     # regenerate the chaos report table
+python eval/run_cache_eval.py                 # re-tune cache threshold → docs/cache-eval.md
 ```
+
+The semantic cache needs the `embeddings` extra for the real MiniLM model
+(`pip install -e ".[dev,embeddings]"`); tests and offline runs use `cache.embedder: hashing`
+(deterministic, no torch). The test suite never downloads a model.
 
 Not yet wired: Docker/compose, Hypothesis property tests, Locust load tests (Phases 4/6).
 **Note:** the git repo root is the parent `Git_Projects` monorepo, so this project's

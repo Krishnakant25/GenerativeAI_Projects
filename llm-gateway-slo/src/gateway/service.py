@@ -22,6 +22,7 @@ import time
 import uuid
 from collections.abc import Callable
 
+from gateway.cache import SemanticCache
 from gateway.config import GatewayConfig
 from gateway.providers.base import (
     Provider,
@@ -52,11 +53,13 @@ class ChatService:
         traces: TraceStore | None = None,
         clock: Callable[[], float] = time.monotonic,
         rng: random.Random | None = None,
+        cache: SemanticCache | None = None,
     ):
         self._config = config
         self._providers = providers
         self._strategy = strategy
         self._traces = traces
+        self._cache = cache
         self._clock = clock
         self._rng = rng or random.Random()
         self._retry = RetryPolicy(
@@ -82,7 +85,10 @@ class ChatService:
         return breaker
 
     async def complete(
-        self, request: ChatCompletionRequest, key_name: str | None = None
+        self,
+        request: ChatCompletionRequest,
+        key_name: str | None = None,
+        cache_enabled: bool = True,
     ) -> ChatCompletionResponse:
         started = time.perf_counter()
         trace = Trace(
@@ -90,6 +96,17 @@ class ChatService:
             model_class=request.model,
             key_name=key_name,
         )
+
+        # ④ Semantic cache — checked before any provider call. A hit costs one local
+        # embedding and returns immediately; the embedding is reused on a miss.
+        embedding = None
+        use_cache = self._cache is not None and cache_enabled
+        trace.cache_status = "off" if not use_cache else "miss"
+        if use_cache:
+            hit, embedding = await self._cache.lookup(request)
+            if hit is not None:
+                self._finish_cache_hit(trace, started, hit)
+                return ChatCompletionResponse.of(request.model, hit.content, hit.usage)
 
         plan = self._strategy.plan(request.model, self._config)
         if not plan:
@@ -123,6 +140,8 @@ class ChatService:
                 last_error = str(exc)
                 continue
 
+            if use_cache and embedding is not None:
+                await self._cache.insert(request, result.content, result.usage, embedding)
             self._finish_success(trace, started, attempt, result, depth)
             return ChatCompletionResponse.of(request.model, result.content, result.usage)
 
@@ -176,6 +195,18 @@ class ChatService:
         trace.prompt_tokens = result.usage.prompt_tokens
         trace.completion_tokens = result.usage.completion_tokens
         trace.cost_usd = self._cost(attempt.provider, result.usage)
+        trace.latency_ms = (time.perf_counter() - started) * 1000
+        trace.outcome = "success"
+        self._emit(trace)
+
+    def _finish_cache_hit(self, trace, started, hit) -> None:
+        trace.cache_status = f"{hit.kind}_hit"  # exact_hit | semantic_hit
+        trace.cache_similarity = hit.similarity
+        trace.tokens_saved = hit.usage.total_tokens
+        trace.prompt_tokens = hit.usage.prompt_tokens
+        trace.completion_tokens = hit.usage.completion_tokens
+        trace.provider_used = "cache"
+        trace.cost_usd = 0.0
         trace.latency_ms = (time.perf_counter() - started) * 1000
         trace.outcome = "success"
         self._emit(trace)

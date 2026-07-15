@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from gateway.cache import SemanticCache, build_embedder
 from gateway.config import GatewayConfig, KeyPolicy, get_config
 from gateway.providers import build_default_registry
 from gateway.routing import StaticChain
@@ -29,7 +30,8 @@ async def lifespan(app: FastAPI):
         config = get_config()
         traces = TraceStore(os.getenv("GATEWAY_TRACE_DB", "data/traces.db"))
         await traces.start()
-        _configure(app, config, build_default_registry(), traces)
+        cache = build_cache(config)
+        _configure(app, config, build_default_registry(), traces, cache)
     yield
     traces: TraceStore | None = getattr(app.state, "traces", None)
     if traces is not None:
@@ -38,11 +40,25 @@ async def lifespan(app: FastAPI):
         await provider.aclose()
 
 
-def _configure(app: FastAPI, config: GatewayConfig, providers, traces) -> None:
+def build_cache(config: GatewayConfig) -> SemanticCache | None:
+    """Construct the semantic cache from config, or ``None`` if disabled."""
+    if not config.cache.enabled:
+        return None
+    embedder = build_embedder(config.cache.embedder, config.cache.model_name)
+    return SemanticCache(
+        embedder,
+        similarity_threshold=config.cache.similarity_threshold,
+        ttl_s=config.cache.ttl_s,
+        max_entries=config.cache.max_entries,
+    )
+
+
+def _configure(app: FastAPI, config: GatewayConfig, providers, traces, cache=None) -> None:
     app.state.config = config
     app.state.providers = providers
     app.state.traces = traces
-    app.state.service = ChatService(config, providers, StaticChain(), traces)
+    app.state.cache = cache
+    app.state.service = ChatService(config, providers, StaticChain(), traces, cache=cache)
     app.state.configured = True
 
 
@@ -88,7 +104,9 @@ async def chat_completions(
 
     service: ChatService = request.app.state.service
     try:
-        result = await service.complete(body, key_name=policy.name)
+        result = await service.complete(
+            body, key_name=policy.name, cache_enabled=policy.cache
+        )
     except GatewayError as exc:
         return JSONResponse(
             status_code=exc.status_code,

@@ -1,0 +1,100 @@
+{"a": "how do I reset my password", "b": "what are the steps to reset my password", "label": "hit"}
+{"a": "how do I reset my password", "b": "i forgot my password, how can I reset it", "label": "hit"}
+{"a": "what is the capital of France", "b": "which city is the capital of France", "label": "hit"}
+{"a": "what is the capital of France", "b": "name the capital city of France", "label": "hit"}
+{"a": "explain how photosynthesis works", "b": "can you describe the process of photosynthesis", "label": "hit"}
+{"a": "write a python function to reverse a string", "b": "give me python code that reverses a string", "label": "hit"}
+{"a": "how tall is Mount Everest", "b": "what is the height of Mount Everest", "label": "hit"}
+{"a": "what does HTTP stand for", "b": "what is the full form of HTTP", "label": "hit"}
+{"a": "recommend a good book on machine learning", "b": "can you suggest a machine learning book", "label": "hit"}
+{"a": "how do I center a div in css", "b": "what's the way to center a div using css", "label": "hit"}
+{"a": "what time zone is New York in", "b": "which time zone does New York use", "label": "hit"}
+{"a": "summarize the plot of Romeo and Juliet", "b": "give me a summary of the story of Romeo and Juliet", "label": "hit"}
+{"a": "convert 100 celsius to fahrenheit", "b": "what is 100 degrees celsius in fahrenheit", "label": "hit"}
+{"a": "how do I install python on windows", "b": "steps to install python on a windows machine", "label": "hit"}
+{"a": "what is the difference between tcp and udp", "b": "explain how tcp differs from udp", "label": "hit"}
+{"a": "who wrote pride and prejudice", "b": "which author wrote pride and prejudice", "label": "hit"}
+{"a": "how many continents are there", "b": "what is the number of continents on earth", "label": "hit"}
+{"a": "what is a black hole", "b": "can you explain what a black hole is", "label": "hit"}
+{"a": "how do I make an http request in javascript", "b": "what's the way to send an http request using javascript", "label": "hit"}
+{"a": "best way to learn spanish", "b": "what is the most effective way to learn spanish", "label": "hit"}
+{"a": "what causes rain", "b": "why does it rain, what is the cause", "label": "hit"}
+{"a": "give me a recipe for pancakes", "b": "how do I make pancakes, what's the recipe", "label": "hit"}
+{"a": "what is the boiling point of water", "b": "at what temperature does water boil", "label": "hit"}
+{"a": "how do I create a virtual environment in python", "b": "steps to set up a python virtual environment", "label": "hit"}
+{"a": "explain the theory of relativity", "b": "can you describe einstein's theory of relativity", "label": "hit"}
+{"a": "what is the population of Japan", "b": "how many people live in Japan", "label": "hit"}
+{"a": "how do I fix a 404 error on my website", "b": "my website shows a 404 error, how do I resolve it", "label": "hit"}
+{"a": "what is machine learning", "b": "can you explain what machine learning means", "label": "hit"}
+{"a": "how far is the moon from earth", "b": "what is the distance between the earth and the moon", "label": "hit"}
+{"a": "translate hello into french", "b": "what is the french word for hello", "label": "hit"}
+{"a": "how do I sort a list in python", "b": "what's the way to sort a python list", "label": "hit"}
+{"a": "what are the symptoms of the flu", "b": "what signs indicate that someone has the flu", "label": "hit"}
+{"a": "who painted the mona lisa", "b": "which artist painted the mona lisa", "label": "hit"}
+{"a": "how does a car engine work", "b": "explain the working of a car engine", "label": "hit"}
+{"a": "what is the speed of light", "b": "how fast does light travel", "label": "hit"}
+{"a": "how do I deploy a docker container", "b": "steps to deploy a container using docker", "label": "hit"}
+{"a": "what is compound interest", "b": "can you explain what compound interest is", "label": "hit"}
+{"a": "how do I write a for loop in java", "b": "what's the syntax for a for loop in java", "label": "hit"}
+{"a": "what is the largest ocean on earth", "b": "which ocean is the biggest", "label": "hit"}
+{"a": "how do I take a screenshot on a mac", "b": "what's the way to capture a screenshot on macos", "label": "hit"}
+{"a": "what is a rest api", "b": "can you explain what a rest api is", "label": "hit"}
+{"a": "how do I lose weight safely", "b": "what is a safe way to lose weight", "label": "hit"}
+{"a": "what year did world war 2 end", "b": "in which year did the second world war end", "label": "hit"}
+{"a": "how do I connect to a database in python", "b": "what's the way to connect python to a database", "label": "hit"}
+{"a": "what is inflation in economics", "b": "can you explain what economic inflation is", "label": "hit"}
+{"a": "how do I clear my browser cache", "b": "what are the steps to clear the cache in my browser", "label": "hit"}
+{"a": "what is the chemical symbol for gold", "b": "which symbol represents gold on the periodic table", "label": "hit"}
+{"a": "how do I start a small business", "b": "what are the steps to launch a small business", "label": "hit"}
+{"a": "what is a neural network", "b": "can you describe what a neural network is", "label": "hit"}
+{"a": "how do I update python to the latest version", "b": "steps to upgrade python to the newest version", "label": "hit"}
+{"a": "what is the capital of France", "b": "what is the capital of Germany", "label": "no_hit"}
+{"a": "what is the capital of France", "b": "what is the population of France", "label": "no_hit"}
+{"a": "how do I enable dark mode", "b": "how do I disable dark mode", "label": "no_hit"}
+{"a": "how do I install python", "b": "how do I uninstall python", "label": "no_hit"}
+{"a": "convert 10 km to miles", "b": "convert 10 miles to km", "label": "no_hit"}
+{"a": "what is python the programming language", "b": "what is a python the snake", "label": "no_hit"}
+{"a": "how to create a file in linux", "b": "how to delete a file in linux", "label": "no_hit"}
+{"a": "what is the boiling point of water", "b": "what is the freezing point of water", "label": "no_hit"}
+{"a": "how do I start my car", "b": "how do I stop my car", "label": "no_hit"}
+{"a": "recommend a good horror movie", "b": "recommend a good comedy movie", "label": "no_hit"}
+{"a": "what is the tallest mountain", "b": "what is the deepest ocean trench", "label": "no_hit"}
+{"a": "how do I add a user in linux", "b": "how do I remove a user in linux", "label": "no_hit"}
+{"a": "who is the ceo of apple", "b": "who is the ceo of microsoft", "label": "no_hit"}
+{"a": "what is the speed of light", "b": "what is the speed of sound", "label": "no_hit"}
+{"a": "how to bake a chocolate cake", "b": "how to bake a vanilla cake", "label": "no_hit"}
+{"a": "translate hello into french", "b": "translate hello into german", "label": "no_hit"}
+{"a": "what causes global warming", "b": "what are the effects of global warming", "label": "no_hit"}
+{"a": "how do I merge two branches in git", "b": "how do I delete a branch in git", "label": "no_hit"}
+{"a": "what is the population of Japan", "b": "what is the population of China", "label": "no_hit"}
+{"a": "how do I increase my credit score", "b": "how do I check my credit score", "label": "no_hit"}
+{"a": "what is a stack data structure", "b": "what is a queue data structure", "label": "no_hit"}
+{"a": "how to encrypt a file", "b": "how to decrypt a file", "label": "no_hit"}
+{"a": "what is the distance from earth to the moon", "b": "what is the distance from earth to the sun", "label": "no_hit"}
+{"a": "how do I open a port on my firewall", "b": "how do I close a port on my firewall", "label": "no_hit"}
+{"a": "define supervised learning", "b": "define unsupervised learning", "label": "no_hit"}
+{"a": "what is the largest planet", "b": "what is the smallest planet", "label": "no_hit"}
+{"a": "how to buy stocks", "b": "how to sell stocks", "label": "no_hit"}
+{"a": "what is the atomic number of carbon", "b": "what is the atomic number of oxygen", "label": "no_hit"}
+{"a": "how do I zip a folder", "b": "how do I unzip a folder", "label": "no_hit"}
+{"a": "what year did world war 1 start", "b": "what year did world war 1 end", "label": "no_hit"}
+{"a": "how to grow tomatoes", "b": "how to grow potatoes", "label": "no_hit"}
+{"a": "what is the currency of the united states", "b": "what is the currency of the united kingdom", "label": "no_hit"}
+{"a": "how do I mount a drive in linux", "b": "how do I unmount a drive in linux", "label": "no_hit"}
+{"a": "what is a compiler", "b": "what is an interpreter", "label": "no_hit"}
+{"a": "recommend a book on history", "b": "recommend a book on physics", "label": "no_hit"}
+{"a": "how to enable two factor authentication", "b": "how to disable two factor authentication", "label": "no_hit"}
+{"a": "what is the height of the eiffel tower", "b": "what is the height of the statue of liberty", "label": "no_hit"}
+{"a": "how do I export data to csv", "b": "how do I import data from csv", "label": "no_hit"}
+{"a": "what is the freezing point of water in celsius", "b": "what is the freezing point of water in fahrenheit", "label": "no_hit"}
+{"a": "how do I scale up a deployment in kubernetes", "b": "how do I scale down a deployment in kubernetes", "label": "no_hit"}
+{"a": "what is HTTP", "b": "what is HTTPS", "label": "no_hit"}
+{"a": "how to increase font size in vscode", "b": "how to decrease font size in vscode", "label": "no_hit"}
+{"a": "what are the benefits of exercise", "b": "what are the risks of overexercising", "label": "no_hit"}
+{"a": "how do I connect to wifi", "b": "how do I disconnect from wifi", "label": "no_hit"}
+{"a": "what is the gdp of india", "b": "what is the gdp of brazil", "label": "no_hit"}
+{"a": "how to write to a file in python", "b": "how to read from a file in python", "label": "no_hit"}
+{"a": "what is the meaning of life", "b": "what is the meaning of the word serendipity", "label": "no_hit"}
+{"a": "how do I roll back a migration", "b": "how do I apply a migration", "label": "no_hit"}
+{"a": "what is a cat", "b": "what is a dog", "label": "no_hit"}
+{"a": "how to start a docker container", "b": "how to stop a docker container", "label": "no_hit"}
