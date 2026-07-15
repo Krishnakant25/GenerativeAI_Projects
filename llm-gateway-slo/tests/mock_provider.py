@@ -10,7 +10,6 @@ Later phases drive this same mock under load (Locust) to inject failures during 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from gateway.providers.base import (
@@ -53,8 +52,8 @@ class MockProvider(Provider):
     behaviors: list[str] = field(default_factory=lambda: [OK])
     reply: str = "mock reply"
     latency_s: float = 0.0
+    retry_after: float | None = None  # attached to simulated 429s
     calls: int = 0
-    _iter: Iterator[str] | None = None
 
     def _next_behavior(self) -> str:
         if not self.behaviors:
@@ -69,6 +68,10 @@ class MockProvider(Provider):
         self.calls += 1
         if self.latency_s:
             await asyncio.sleep(self.latency_s)
+        if behavior == RATE_LIMIT:
+            raise ProviderRateLimited(
+                f"{self.name}: simulated rate_limit", retry_after=self.retry_after
+            )
         if behavior in _FAILURES:
             raise _FAILURES[behavior](f"{self.name}: simulated {behavior}")
         return ProviderResult(

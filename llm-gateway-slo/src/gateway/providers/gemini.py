@@ -16,6 +16,7 @@ from gateway.providers.base import (
     ProviderResult,
     ProviderTimeout,
     ProviderUnavailable,
+    parse_retry_after,
 )
 from gateway.schemas import ChatCompletionRequest, Usage
 
@@ -114,7 +115,10 @@ def _raise_for_status(resp: httpx.Response) -> None:
         return
     detail = resp.text[:200]
     if resp.status_code == 429:
-        raise ProviderRateLimited(f"gemini: 429 rate limited: {detail}")
+        raise ProviderRateLimited(
+            f"gemini: 429 rate limited: {detail}",
+            retry_after=parse_retry_after(resp.headers.get("retry-after")),
+        )
     if resp.status_code >= 500:
         raise ProviderUnavailable(f"gemini: {resp.status_code}: {detail}")
     raise ProviderBadRequest(f"gemini: {resp.status_code}: {detail}")

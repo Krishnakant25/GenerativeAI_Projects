@@ -4,12 +4,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-**This repo is at planning stage — no code exists yet.** It contains three design documents only:
+**Phases 0–2 complete** (`v0.1` core proxy + `v0.2` reliability layer). Design docs remain the
+source of truth for intent:
 - `ARCHITECTURE.md` — the product/system architecture (source of truth for design).
 - `PLAN.md` — six-phase build plan (Phase 0 → v1.0), each phase ends in a shippable release + published artifact.
-- `DECISIONS.md` — nine open decisions (D1–D9), each with a chosen default until overridden.
+- `DECISIONS.md` — nine decisions (D1–D9), each with a chosen default.
 
-Before writing any code, read all three. When a decision in `DECISIONS.md` gets made, it becomes an ADR in `docs/decisions/` (per Phase 0). Do not silently deviate from a chosen default — surface it.
+Built so far: OpenAI-compatible endpoint, provider adapters (Groq/OpenRouter/Gemini/Ollama),
+`RoutingStrategy` + `StaticChain`, per-provider circuit breakers + retries + timeout budgets +
+rate-limit skipping, async SQLite tracing, mock-provider harness, and a chaos suite. **Next up:
+Phase 3 (semantic cache).** When a decision in `DECISIONS.md` gets made, record it as an ADR in
+`docs/decisions/`. Do not silently deviate from a chosen default — surface it.
 
 ## What this project is
 
@@ -17,15 +22,26 @@ A self-hostable **LLM gateway** — a reliability layer between applications and
 
 Companion repo: `../llm-router` is a pluggable routing strategy that plugs into the gateway's provider-selection step. Keep routing *intelligence* out of this repo — the gateway only exposes a `RoutingStrategy` interface (`static_chain` first).
 
-## Planned stack & commands
+## Stack & commands
 
-No build/lint/test commands exist yet. Per `ARCHITECTURE.md §3` and `PLAN.md Phase 0`, the intended toolchain is:
-- Python 3.12 + FastAPI + async `httpx` (raw calls, thin per-provider adapters — no vendor SDKs).
-- `ruff` for lint, `pytest` for tests (incl. `hypothesis` property tests, `locust` for load tests).
-- `pyproject.toml` for packaging; Docker + docker-compose for deployment.
-- GitHub Actions CI: lint + unit + integration (against a mock provider) on every PR.
+Python 3.11+ (dev machine is 3.11), FastAPI + async `httpx` (raw calls, thin per-provider
+adapters — no vendor SDKs). `src/` layout; tests import `gateway.*` (from `src`) and `tests.*`
+(project root) via `pyproject.toml`'s `pythonpath`.
 
-When scaffolding, establish these so `ruff check`, `pytest`, and the CI workflow work from Phase 0 onward.
+```bash
+pip install -e ".[dev]"                      # install with dev deps
+ruff check .                                 # lint (also: ruff format .)
+pytest                                        # full suite (no API keys needed — mock harness)
+pytest tests/test_breaker.py -q               # a single test file
+pytest tests/test_chaos.py::test_recovery_returns_traffic_to_primary   # a single test
+uvicorn gateway.main:app --reload --app-dir src   # run the gateway locally
+python chaos/run_chaos.py                     # regenerate the chaos report table
+```
+
+Not yet wired: Docker/compose, Hypothesis property tests, Locust load tests (Phases 4/6).
+**Note:** the git repo root is the parent `Git_Projects` monorepo, so this project's
+`.github/workflows/ci.yml` only triggers if surfaced at the repo root — verify CI wiring before
+relying on it.
 
 ## Architecture — the request path (ARCHITECTURE.md §2)
 

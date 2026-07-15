@@ -35,10 +35,34 @@ class ProviderPrice(BaseModel):
     output_per_mtok: float = 0.0
 
 
+class BreakerSettings(BaseModel):
+    fail_threshold: int = 5
+    window_s: float = 30.0
+    cooldown_s: float = 15.0
+
+
+class ProviderSettings(BaseModel):
+    """Per-provider reliability knobs (timeout budget + circuit breaker)."""
+
+    timeout_s: float = 30.0
+    breaker: BreakerSettings = Field(default_factory=BreakerSettings)
+
+
+class RetrySettings(BaseModel):
+    max_attempts: int = 2
+    base_delay_s: float = 0.1
+    max_delay_s: float = 1.0
+
+
 class GatewayConfig(BaseModel):
     models: dict[str, ModelClass]
     keys: list[KeyPolicy] = Field(default_factory=list)
     pricing: dict[str, ProviderPrice] = Field(default_factory=dict)
+    providers: dict[str, ProviderSettings] = Field(default_factory=dict)
+    retry: RetrySettings = Field(default_factory=RetrySettings)
+
+    def provider_settings(self, provider: str) -> ProviderSettings:
+        return self.providers.get(provider, ProviderSettings())
 
     def resolve_key(self, presented: str) -> KeyPolicy | None:
         """Match a presented plaintext key against configured hashes (constant work)."""
@@ -73,6 +97,8 @@ def load_config(path: str | os.PathLike | None = None) -> GatewayConfig:
         models={name: ModelClass(**spec) for name, spec in raw.get("models", {}).items()},
         keys=keys,
         pricing={p: ProviderPrice(**v) for p, v in raw.get("pricing", {}).items()},
+        providers={p: ProviderSettings(**v) for p, v in raw.get("providers", {}).items()},
+        retry=RetrySettings(**raw.get("retry", {})),
     )
 
 

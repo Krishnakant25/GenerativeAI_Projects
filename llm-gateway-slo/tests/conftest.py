@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 from asgi_lifespan import LifespanManager
 from httpx import ASGITransport, AsyncClient
 
 from gateway.config import (
+    BreakerSettings,
     ChainStep,
     GatewayConfig,
     KeyPolicy,
     ModelClass,
     ProviderPrice,
+    ProviderSettings,
+    RetrySettings,
     _hash_key,
 )
 from gateway.main import _configure, app
@@ -21,7 +26,18 @@ from gateway.tracing import TraceStore
 from tests.mock_provider import OK, MockProvider
 
 
-def make_config() -> GatewayConfig:
+def make_config(
+    retry: RetrySettings | None = None,
+    breaker: BreakerSettings | None = None,
+) -> GatewayConfig:
+    """Build a test config over a fixed primary→secondary→local chain.
+
+    Defaults to ``max_attempts=1`` (no same-provider retry) so simple fallback tests see
+    exactly one call per provider; retry tests pass their own ``RetrySettings``.
+    """
+    retry = retry or RetrySettings(max_attempts=1, base_delay_s=0.0, max_delay_s=0.0)
+    breaker = breaker or BreakerSettings(fail_threshold=5, window_s=30, cooldown_s=15)
+    provider_names = ("primary", "secondary", "local")
     return GatewayConfig(
         models={
             "chat-default": ModelClass(
@@ -44,6 +60,10 @@ def make_config() -> GatewayConfig:
             "secondary": ProviderPrice(input_per_mtok=0.5, output_per_mtok=1.0),
             "local": ProviderPrice(),
         },
+        providers={
+            name: ProviderSettings(timeout_s=5.0, breaker=breaker) for name in provider_names
+        },
+        retry=retry,
     )
 
 
@@ -62,10 +82,11 @@ async def trace_store(tmp_path) -> TraceStore:
 
 @pytest.fixture
 def make_service(config, trace_store):
-    """Factory: build a ChatService over a given provider dict."""
+    """Factory: build a ChatService over a given provider dict. Optionally override the
+    config (e.g. to enable retries) and inject a clock for breaker/throttle tests."""
 
-    def _make(providers: dict, timeout_s: float = 30.0) -> ChatService:
-        return ChatService(config, providers, StaticChain(), trace_store, timeout_s=timeout_s)
+    def _make(providers: dict, cfg: GatewayConfig | None = None, clock=time.monotonic):
+        return ChatService(cfg or config, providers, StaticChain(), trace_store, clock=clock)
 
     return _make
 

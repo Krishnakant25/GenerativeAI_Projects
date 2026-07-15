@@ -1,24 +1,38 @@
-"""Request-path orchestration: routing → fallback chain → normalize → meter → trace.
+"""Request-path orchestration: routing → breaker → retry → fallback → normalize → meter → trace.
 
-This is the heart of step ⑤–⑦ of the architecture. Given an authorized request, it walks
-the routing plan, calling each provider in turn until one succeeds, and returns a normalized
-response plus the trace describing what happened. Phases 2+ insert circuit breakers, retries,
-cache, and budget checks around this loop.
+This is the heart of steps ⑤–⑦. Given an authorized request it walks the routing plan,
+skipping providers whose circuit breaker is open, retrying transient faults on a provider
+before falling over to the next, and returning a normalized response plus a trace of what
+happened.
+
+Reliability (Phase 2):
+- **Per-provider circuit breakers** — an open breaker is skipped without a call (fail fast).
+- **Retry with jittered backoff** — transient faults (timeout / 5xx) retried on the same
+  provider up to the policy limit before fallback.
+- **Rate-limit awareness** — a 429 trips the provider's breaker (honouring ``Retry-After``)
+  so subsequent requests skip it instead of burning quota to rediscover the throttle.
+- **Bad requests fail fast** — a 4xx that isn't 429 is the client's fault; no fallback.
 """
 
 from __future__ import annotations
 
+import asyncio
+import random
 import time
 import uuid
+from collections.abc import Callable
 
 from gateway.config import GatewayConfig
-from gateway.providers.base import Provider, ProviderBadRequest, ProviderError
+from gateway.providers.base import (
+    Provider,
+    ProviderBadRequest,
+    ProviderError,
+    ProviderRateLimited,
+)
+from gateway.reliability import CircuitBreaker, RetryPolicy
 from gateway.routing import RoutingStrategy
 from gateway.schemas import ChatCompletionRequest, ChatCompletionResponse, Usage
 from gateway.tracing import Trace, TraceStore
-
-# Per-attempt timeout budget (seconds). Made configurable per-provider in Phase 2.
-DEFAULT_TIMEOUT_S = 30.0
 
 
 class GatewayError(Exception):
@@ -36,13 +50,36 @@ class ChatService:
         providers: dict[str, Provider],
         strategy: RoutingStrategy,
         traces: TraceStore | None = None,
-        timeout_s: float = DEFAULT_TIMEOUT_S,
+        clock: Callable[[], float] = time.monotonic,
+        rng: random.Random | None = None,
     ):
         self._config = config
         self._providers = providers
         self._strategy = strategy
         self._traces = traces
-        self._timeout_s = timeout_s
+        self._clock = clock
+        self._rng = rng or random.Random()
+        self._retry = RetryPolicy(
+            max_attempts=config.retry.max_attempts,
+            base_delay_s=config.retry.base_delay_s,
+            max_delay_s=config.retry.max_delay_s,
+        )
+        self._breakers: dict[str, CircuitBreaker] = {}
+
+    def breaker(self, provider: str) -> CircuitBreaker:
+        """The breaker for a provider, created on first use from its config settings.
+        One instance per provider, shared across requests for the process lifetime."""
+        breaker = self._breakers.get(provider)
+        if breaker is None:
+            b = self._config.provider_settings(provider).breaker
+            breaker = CircuitBreaker(
+                fail_threshold=b.fail_threshold,
+                window_s=b.window_s,
+                cooldown_s=b.cooldown_s,
+                clock=self._clock,
+            )
+            self._breakers[provider] = breaker
+        return breaker
 
     async def complete(
         self, request: ChatCompletionRequest, key_name: str | None = None
@@ -59,22 +96,31 @@ class ChatService:
             self._finish_error(trace, started, f"unknown model class '{request.model}'")
             raise GatewayError(f"unknown model class '{request.model}'", status_code=404)
 
-        last_error: Exception | None = None
+        last_error = "no providers attempted"
         for depth, attempt in enumerate(plan):
             provider = self._providers.get(attempt.provider)
-            trace.attempts.append(f"{attempt.provider}:{attempt.model}")
+            label = f"{attempt.provider}:{attempt.model}"
             if provider is None:
-                last_error = GatewayError(f"provider '{attempt.provider}' not configured")
+                trace.attempts.append(f"{label} [unconfigured]")
+                last_error = f"provider '{attempt.provider}' not configured"
                 continue
 
+            breaker = self.breaker(attempt.provider)
+            if not breaker.allow():
+                trace.attempts.append(f"{label} [{breaker.state.value}]")
+                last_error = f"provider '{attempt.provider}' circuit {breaker.state.value}"
+                continue
+
+            trace.attempts.append(label)
             try:
-                result = await provider.complete(attempt.model, request, self._timeout_s)
+                result = await self._call_with_retry(provider, attempt.model, request, breaker)
             except ProviderBadRequest as exc:
-                # The request itself is invalid; fallback won't help. Fail fast.
+                # The request itself is invalid; fallback won't help, and it's not a
+                # provider-health signal, so the breaker is untouched. Fail fast.
                 self._finish_error(trace, started, str(exc), depth=depth)
                 raise GatewayError(str(exc), status_code=400) from exc
             except ProviderError as exc:
-                last_error = exc
+                last_error = str(exc)
                 continue
 
             self._finish_success(trace, started, attempt, result, depth)
@@ -83,6 +129,43 @@ class ChatService:
         detail = f"all providers failed for '{request.model}': {last_error}"
         self._finish_error(trace, started, detail, depth=len(plan) - 1)
         raise GatewayError(detail, status_code=502)
+
+    async def _call_with_retry(
+        self,
+        provider: Provider,
+        model: str,
+        request: ChatCompletionRequest,
+        breaker: CircuitBreaker,
+    ):
+        """Call one provider, retrying transient faults with jittered backoff. Returns a
+        successful result or raises the last :class:`ProviderError` (so the caller falls
+        over to the next provider). Updates the breaker as a side effect."""
+        timeout = self._config.provider_settings(provider.name).timeout_s
+        cooldown = self._config.provider_settings(provider.name).breaker.cooldown_s
+        last_exc: ProviderError | None = None
+
+        for i in range(self._retry.max_attempts):
+            try:
+                result = await provider.complete(model, request, timeout)
+            except ProviderBadRequest:
+                raise  # not retryable, not a health signal — bubble up to fail fast
+            except ProviderRateLimited as exc:
+                # Skip this provider until the rate limit clears; don't retry it now.
+                deadline = self._clock() + (exc.retry_after or cooldown)
+                breaker.throttle_until(deadline)
+                raise
+            except ProviderError as exc:
+                breaker.on_failure()
+                last_exc = exc
+                if i < self._retry.max_attempts - 1:
+                    await asyncio.sleep(self._retry.backoff(i, self._rng))
+                    continue
+                raise
+            else:
+                breaker.on_success()
+                return result
+
+        raise last_exc  # unreachable; loop either returns or raises
 
     # -- trace finalization ------------------------------------------------
 

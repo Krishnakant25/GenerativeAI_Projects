@@ -28,6 +28,12 @@ class ProviderError(Exception):
 
     retryable: bool = True
 
+    def __init__(self, message: str = "", *, retry_after: float | None = None):
+        super().__init__(message)
+        #: Seconds to wait before retrying this provider, if it told us (e.g. 429
+        #: ``Retry-After``). Consumed by the circuit breaker to throttle proactively.
+        self.retry_after = retry_after
+
 
 class ProviderUnavailable(ProviderError):
     """Provider returned 5xx, connection error, or a malformed body."""
@@ -48,6 +54,18 @@ class ProviderBadRequest(ProviderError):
     """
 
     retryable = False
+
+
+def parse_retry_after(value: str | None) -> float | None:
+    """Parse a ``Retry-After`` header value expressed in seconds. HTTP-date form is
+    ignored (returns ``None``) — we fall back to the breaker's default cooldown then."""
+    if not value:
+        return None
+    try:
+        seconds = float(value.strip())
+    except ValueError:
+        return None
+    return seconds if seconds >= 0 else None
 
 
 class Provider(abc.ABC):

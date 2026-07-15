@@ -30,6 +30,29 @@ keys:
     key: dev-key-local
     models: ["chat-default", "chat-fast"]
 
+# Per-provider reliability knobs (Phase 2). Timeout is the per-call budget; the
+# circuit breaker opens after `fail_threshold` failures within `window_s`, then
+# refuses calls for `cooldown_s` before probing (half-open). Omitted providers use
+# the defaults shown in ProviderSettings.
+providers:
+  groq:
+    timeout_s: 20
+    breaker: { fail_threshold: 5, window_s: 30, cooldown_s: 15 }
+  gemini:
+    timeout_s: 30
+    breaker: { fail_threshold: 5, window_s: 30, cooldown_s: 15 }
+  ollama:
+    # Local last resort: generous timeout (cold model loads), tolerant breaker.
+    timeout_s: 60
+    breaker: { fail_threshold: 8, window_s: 60, cooldown_s: 5 }
+
+# Retry within a single provider before falling over. Kept small so a provider
+# failure still meets the < 2s failover SLO.
+retry:
+  max_attempts: 2   # total tries per provider (1 = no retry)
+  base_delay_s: 0.1
+  max_delay_s: 1.0
+
 # Per-provider price table ($ per 1M tokens). Local providers are free.
 # Used for cost metering in traces (ARCHITECTURE.md step 7).
 pricing:

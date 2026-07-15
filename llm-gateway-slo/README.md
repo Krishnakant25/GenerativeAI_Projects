@@ -13,11 +13,16 @@ phased build, and [`DECISIONS.md`](DECISIONS.md) for open decisions.
 
 ## Status
 
-**Phase 1 (core proxy) — in progress.** Working today:
+**Phase 2 (reliability layer) — done.** Working today:
 
 - OpenAI-compatible `POST /v1/chat/completions` (non-streaming).
 - Provider adapters (Groq, Gemini, Ollama) over raw `httpx`, normalized to the OpenAI schema.
 - Static fallback chain via a pluggable `RoutingStrategy` interface.
+- **Per-provider circuit breakers** (closed/open/half-open), **retries with jittered backoff**,
+  per-provider timeout budgets, and **proactive rate-limit skipping** (honours `Retry-After`).
+- **Chaos suite** — scripted provider-kill scenarios asserting SLO-shaped behavior in CI
+  (`tests/test_chaos.py`), plus a report generator (`chaos/run_chaos.py`) →
+  [`docs/chaos-report-01.md`](docs/chaos-report-01.md).
 - Per-request structured traces written async to SQLite.
 - Mock-provider test harness (configurable failures/latency) driving integration tests.
 

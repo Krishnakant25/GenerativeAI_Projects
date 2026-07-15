@@ -38,9 +38,7 @@ async def test_fallback_on_retryable_failure(make_service, failure):
         "secondary": MockProvider("secondary", [OK], reply="B"),
         "local": MockProvider("local", [OK]),
     }
-    service = make_service(providers, timeout_s=0.05 if failure == TIMEOUT else 30.0)
-    if failure == TIMEOUT:
-        providers["primary"].latency_s = 0.2
+    service = make_service(providers)  # default config: no same-provider retry
     resp = await service.complete(_req())
     assert resp.choices[0].message.content == "B"
     assert providers["primary"].calls == 1
