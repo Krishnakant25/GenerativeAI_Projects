@@ -157,15 +157,17 @@ class ChatService:
                 content = restore(hit.content, mapping)
                 return ChatCompletionResponse.of(request.model, content, hit.usage)
 
-        plan = self._strategy.plan(request.model, self._config)
-        if not plan:
+        plan = self._strategy.plan(request, self._config)
+        trace.routing_reason = plan.reason
+        trace.policy_version = plan.policy_version
+        if not plan.attempts:
             self._finish_error(
                 trace, started, f"unknown model class '{request.model}'", kind="client_error"
             )
             raise GatewayError(f"unknown model class '{request.model}'", status_code=404)
 
         last_error = "no providers attempted"
-        for depth, attempt in enumerate(plan):
+        for depth, attempt in enumerate(plan.attempts):
             provider = self._providers.get(attempt.provider)
             label = f"{attempt.provider}:{attempt.model}"
             if provider is None:
@@ -203,7 +205,7 @@ class ChatService:
             )
 
         detail = f"all providers failed for '{request.model}': {last_error}"
-        self._finish_error(trace, started, detail, depth=len(plan) - 1)
+        self._finish_error(trace, started, detail, depth=len(plan.attempts) - 1)
         raise GatewayError(detail, status_code=502)
 
     # -- policy helpers ----------------------------------------------------

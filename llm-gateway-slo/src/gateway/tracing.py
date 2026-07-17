@@ -34,10 +34,22 @@ CREATE TABLE IF NOT EXISTS traces (
     cost_usd        REAL NOT NULL,
     latency_ms      REAL NOT NULL,
     outcome         TEXT NOT NULL,
-    error           TEXT
+    error           TEXT,
+    routing_reason  TEXT,
+    policy_version  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_traces_ts ON traces(ts);
 """
+
+# Columns added after the table first shipped. ``CREATE TABLE IF NOT EXISTS`` is a no-op on
+# an existing database, so a new column above would never reach an already-deployed trace DB
+# — and since ``_drain`` swallows write errors to protect the request path, every INSERT
+# would fail *silently* and tracing would simply stop. Each entry is applied on start and
+# ignored if the column is already present.
+_MIGRATIONS = (
+    "ALTER TABLE traces ADD COLUMN routing_reason TEXT",
+    "ALTER TABLE traces ADD COLUMN policy_version TEXT",
+)
 
 
 @dataclass
@@ -59,6 +71,8 @@ class Trace:
     latency_ms: float = 0.0
     outcome: str = "success"  # success | error
     error: str | None = None
+    routing_reason: str | None = None
+    policy_version: str | None = None
     ts: float = field(default_factory=time.time)
 
     def row(self) -> dict:
@@ -89,6 +103,9 @@ class TraceStore:
         self._db = await aiosqlite.connect(self._db_path)
         await self._db.execute("PRAGMA journal_mode=WAL")
         await self._db.executescript(_SCHEMA)
+        for migration in _MIGRATIONS:
+            with contextlib.suppress(aiosqlite.OperationalError):  # column already exists
+                await self._db.execute(migration)
         await self._db.commit()
         self._worker = asyncio.create_task(self._drain())
 
@@ -112,7 +129,8 @@ class TraceStore:
         cols = (
             "id, ts, key_name, model_class, provider_used, provider_model, "
             "fallback_depth, attempts, cache_status, cache_similarity, tokens_saved, "
-            "pii_redacted, prompt_tokens, completion_tokens, cost_usd, latency_ms, outcome, error"
+            "pii_redacted, prompt_tokens, completion_tokens, cost_usd, latency_ms, outcome, "
+            "error, routing_reason, policy_version"
         )
         placeholders = ", ".join(f":{c.strip()}" for c in cols.split(","))
         insert = f"INSERT INTO traces ({cols}) VALUES ({placeholders})"
