@@ -27,6 +27,7 @@ Repo/product name. Needs to be memorable on a resume line and GitHub.
 - **(b) Ship behind a config flag, off by default, benchmark it once for the docs.** *(default)*
 
 ## D6 — Deployment target (needs to be always-on for uptime history)
+- **Resolved: (a)** — see [ADR-0003](docs/decisions/0003-deployment-target.md).
 - **(a) Oracle Cloud Always-Free VM** — genuinely always-on, real Linux ops story (systemd, disk,
   logs); most setup effort. *(default)*
 - (b) Your own PC + Cloudflare Tunnel — $0, full control, but uptime tied to your PC being on;

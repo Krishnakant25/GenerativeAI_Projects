@@ -1,0 +1,49 @@
+# Self-contained deploy: gateway + its local last-resort provider.
+#
+# Ollama runs as a sibling service rather than on the host so the whole fallback chain comes up
+# with one `docker compose up` and the bottom of every chain (config/gateway.yaml) is reproducible
+# on any target. Pull the model once after first boot:
+#
+#   docker compose exec ollama ollama pull llama3.2:3b
+#
+# See docs/deploy.md for the Oracle Cloud VM walkthrough (ADR-0003).
+
+services:
+  gateway:
+    build: .
+    image: llm-gateway-slo:latest
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    # Provider keys and any Telegram alerting config. Copy .env.example to .env first.
+    env_file:
+      - .env
+    environment:
+      # Overrides the .env default of localhost:11434 — inside the compose network the
+      # daemon answers to its service name. `environment` wins over `env_file`, so a
+      # developer's local .env stays correct for bare-metal runs.
+      OLLAMA_BASE_URL: http://ollama:11434
+    volumes:
+      # Read-only so a running container can't rewrite its own policy. Mounted (not just
+      # baked) so a config change is a restart rather than a rebuild.
+      - ./config/gateway.yaml:/app/config/gateway.yaml:ro
+      # Postmortems are authored during ops and surface on /status; mounting them means
+      # publishing an incident writeup doesn't require rebuilding the image.
+      - ./docs/postmortems:/app/docs/postmortems:ro
+      # Named volume: traces.db and budget.db are the uptime history. They must outlive
+      # any individual container.
+      - gateway-data:/app/data
+    depends_on:
+      - ollama
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    # No ports published: only the gateway needs to reach it, and exposing an unauthenticated
+    # model daemon to the internet would be a hole straight past every gateway policy.
+    volumes:
+      - ollama-models:/root/.ollama
+
+volumes:
+  gateway-data:
+  ollama-models:
