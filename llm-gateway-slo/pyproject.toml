@@ -1,0 +1,56 @@
+[project]
+name = "llm-gateway-slo"
+version = "0.1.0"
+description = "A self-hostable LLM gateway with published SLOs, fallbacks, and cost metering."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Krishna Kant Sahu" }]
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "httpx>=0.27",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "pyyaml>=6.0",
+    "aiosqlite>=0.20",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.5",
+    "asgi-lifespan>=2.1",
+    "hypothesis>=6.100",
+]
+# Real semantic-cache embedder (all-MiniLM-L6-v2). Heavy (torch); optional so the
+# gateway and tests run without it — set cache.embedder: hashing to go fully offline.
+embeddings = [
+    "sentence-transformers>=2.7",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gateway"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# Server-rendered HTML/CSS lives in long string literals where 100-col wrapping hurts readability.
+"src/gateway/statuspage.py" = ["E501"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["src", "."]

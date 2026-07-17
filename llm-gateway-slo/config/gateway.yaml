@@ -1,0 +1,102 @@
+# Gateway config. Config changes are git-tracked deploys, not runtime DB mutations
+# (ARCHITECTURE.md §control-plane). Provider API keys live in .env, never here.
+
+# Model classes a client can request. Each resolves to an ordered fallback chain:
+# the gateway tries providers top-to-bottom until one succeeds. Ollama (local) is the
+# last resort and costs $0.
+models:
+  chat-default:
+    chain:
+      - provider: groq
+        model: llama-3.3-70b-versatile
+      - provider: gemini
+        model: gemini-2.5-flash
+      - provider: ollama
+        model: llama3.2:3b
+
+  chat-fast:
+    chain:
+      - provider: groq
+        model: llama-3.1-8b-instant
+      - provider: ollama
+        model: llama3.2:3b
+
+# Gateway API keys. Phase 1 keeps this simple: a key grants access to listed model
+# classes. Budgets/rate-limits/redaction policy attach here in Phase 4.
+# Keys are matched by SHA-256 hash so the plaintext never sits in memory after startup.
+# Plaintext shown here for local dev only; production loads hashed keys.
+keys:
+  - name: local-dev
+    key: dev-key-local
+    models: ["chat-default", "chat-fast"]
+    # Budgets (Phase 4). Omit a dimension for unlimited. requests/tokens are per-day,
+    # cost is per-month (UTC); counters persist across restarts.
+    budget:
+      requests_per_day: 5000
+      tokens_per_day: 2000000
+      usd_per_month: 5.0
+    # Token-bucket rate limit: refill rate_per_sec, bucket capacity burst.
+    rate_limit:
+      rate_per_sec: 20
+      burst: 40
+    # PII redaction: mode "redact" (reversible mask, default) or "block" (reject if found).
+    pii:
+      enabled: true
+      mode: redact
+    cache: true
+
+# Per-provider reliability knobs (Phase 2). Timeout is the per-call budget; the
+# circuit breaker opens after `fail_threshold` failures within `window_s`, then
+# refuses calls for `cooldown_s` before probing (half-open). Omitted providers use
+# the defaults shown in ProviderSettings.
+providers:
+  groq:
+    timeout_s: 20
+    breaker: { fail_threshold: 5, window_s: 30, cooldown_s: 15 }
+  gemini:
+    timeout_s: 30
+    breaker: { fail_threshold: 5, window_s: 30, cooldown_s: 15 }
+  ollama:
+    # Local last resort: generous timeout (cold model loads), tolerant breaker.
+    timeout_s: 60
+    breaker: { fail_threshold: 8, window_s: 60, cooldown_s: 5 }
+
+# Retry within a single provider before falling over. Kept small so a provider
+# failure still meets the < 2s failover SLO.
+retry:
+  max_attempts: 2   # total tries per provider (1 = no retry)
+  base_delay_s: 0.1
+  max_delay_s: 1.0
+
+# Semantic cache (Phase 3). Exact-match (prompt hash) is checked first and is free;
+# semantic match embeds the prompt (local MiniLM) and serves a cached response only
+# above `similarity_threshold`. The threshold is chosen from a labeled eval set
+# (docs/cache-eval.md), not guessed — a wrong hit is worse than a slow answer.
+# Set embedder: hashing to run fully offline (no model download); it is not
+# semantically smart and is intended for tests/CI.
+cache:
+  enabled: true
+  embedder: sentence-transformers
+  model_name: all-MiniLM-L6-v2
+  similarity_threshold: 0.90   # chosen operating point (0% false-hit) — see docs/cache-eval.md
+  ttl_s: 86400        # 24h
+  max_entries: 10000
+
+# Published SLO targets (Phase 5). The status page grades measured numbers against these.
+slo:
+  availability_target: 0.995   # 99.5% monthly
+  latency_p95_ms: 3500         # p95 < 3.5s, non-streaming
+  window_days: 30
+
+# Per-provider price table ($ per 1M tokens). Local providers are free.
+# Used for cost metering in traces (ARCHITECTURE.md step 7).
+pricing:
+  groq:
+    input_per_mtok: 0.59
+    output_per_mtok: 0.79
+  gemini:
+    input_per_mtok: 0.30
+    output_per_mtok: 2.50
+  ollama:
+    input_per_mtok: 0.0
+    output_per_mtok: 0.0
