@@ -1,0 +1,59 @@
+name: LLM Router Tests
+
+# This repo is a monorepo of several portfolio projects. GitHub Actions only reads
+# workflows from `.github/workflows/` at the repo root, so this file lives here but is
+# SCOPED to llm-router via the `paths:` filter and `working-directory` below.
+#
+# It also triggers on the gateway's routing contract files. The router implements
+# `gateway.RoutingStrategy`; its seam tests (tests/test_gateway_seam.py) are the only
+# thing guarding that shared contract, so a gateway-side change to it must run them.
+
+on:
+  push:
+    paths:
+      - "llm-router/**"
+      - "llm-gateway-slo/src/gateway/routing.py"
+      - "llm-gateway-slo/src/gateway/schemas.py"
+      - ".github/workflows/llm-router-tests.yml"
+  pull_request:
+    paths:
+      - "llm-router/**"
+      - "llm-gateway-slo/src/gateway/routing.py"
+      - "llm-gateway-slo/src/gateway/schemas.py"
+      - ".github/workflows/llm-router-tests.yml"
+  workflow_dispatch: {}
+
+jobs:
+  pytest:
+    name: pytest + ruff (Python 3.11)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: "llm-router"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "llm-router/pyproject.toml"
+
+      # The gateway is an unpublished local sibling, installed from the working copy.
+      # Without it the seam tests skip rather than fail, which would let a broken
+      # contract go green — so this step is what makes CI meaningful.
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pip install -e ../llm-gateway-slo
+
+      - name: Lint
+        run: ruff check .
+
+      # -rs surfaces skips: if the gateway install above ever breaks, the seam tests
+      # would silently skip and this makes that visible in the log.
+      - name: Run test suite
+        run: pytest -v -rs

@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# Env & secrets
+.env
+*.local
+
+# Data / model artifacts (the labeled dataset is versioned; trained heads are not —
+# they're rebuilt from data/ + a seed, see PLAN.md R3)
+*.db
+*.db-wal
+*.db-shm
+*.joblib
+*.skops
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
