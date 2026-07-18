@@ -28,7 +28,10 @@ dev = [
 # Real semantic-cache embedder (all-MiniLM-L6-v2). Heavy (torch); optional so the
 # gateway and tests run without it — set cache.embedder: hashing to go fully offline.
 embeddings = [
-    "sentence-transformers>=2.7",
+    # Upper bound is deliberate: this dep pulls torch and has moved its dimension accessor
+    # between majors (see gateway/cache/embedder.py::_model_dim). Unbounded, a new major can
+    # break the ARM image build with no code change here. Raise it after testing a build.
+    "sentence-transformers>=2.7,<6",
 ]
 # Load testing (Phase 6 → docs/loadtest.md). Not needed to run or test the gateway.
 load = [

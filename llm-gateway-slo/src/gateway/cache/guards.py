@@ -70,6 +70,19 @@ def _tokens(text: str) -> list[str]:
     return _TOKEN.findall(text.lower())
 
 
+def _identifiers(tokens: list[str]) -> set[str]:
+    """Tokens that name a specific *referent* rather than describe one.
+
+    Bare numbers ("order 8891", "chapter 12") and letter+digit mixes ("ab12cd", "trk9982").
+    Pure words are excluded — only these carry the "which one" of a request.
+    """
+    out = set()
+    for tok in tokens:
+        if tok.isdigit() or (any(c.isdigit() for c in tok) and any(c.isalpha() for c in tok)):
+            out.add(tok)
+    return out
+
+
 def is_suspicious_pair(text_a: str, text_b: str) -> bool:
     """True if the pair looks like a polarity flip or argument swap and must NOT be a cache hit."""
     ta, tb = _tokens(text_a), _tokens(text_b)
@@ -82,6 +95,19 @@ def is_suspicious_pair(text_a: str, text_b: str) -> bool:
         numbers = sum(tok.isdigit() for tok in ta)
         if (set_a & _DIRECTIONAL) or numbers >= 2:
             return True
+
+    # Identifier mismatch: same shape of request, different referent — "summarize order 8891"
+    # vs "order 8892". Found by the Phase 6 load test (docs/loadtest.md), where 93% of prompts
+    # meant to miss the cache were served from it. Embedding cosine cannot see this: an ID
+    # contributes almost nothing to a sentence vector, so these score 0.92-0.99, well above
+    # genuine paraphrases.
+    #
+    # Fires only when BOTH sides carry identifiers and the sets differ. If one side has none
+    # ("what is 2+2" vs "what is two plus two") this is a rephrasing, not a different referent,
+    # and firing would cost recall for no correctness gain.
+    ids_a, ids_b = _identifiers(ta), _identifiers(tb)
+    if ids_a and ids_b and ids_a != ids_b:
+        return True
 
     # Polarity flip: one side has a word, the other its antonym.
     for anto in _ANTONYMS:

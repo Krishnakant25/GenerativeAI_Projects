@@ -98,3 +98,19 @@
 {"a": "how do I roll back a migration", "b": "how do I apply a migration", "label": "no_hit"}
 {"a": "what is a cat", "b": "what is a dog", "label": "no_hit"}
 {"a": "how to start a docker container", "b": "how to stop a docker container", "label": "no_hit"}
+{"a": "summarize order 8891", "b": "summarize order 8892", "label": "no_hit"}
+{"a": "what is the status of ticket 412", "b": "what is the status of ticket 413", "label": "no_hit"}
+{"a": "give me fact number 7 about networking", "b": "give me fact number 8 about networking", "label": "no_hit"}
+{"a": "show details for invoice 20455", "b": "show details for invoice 20456", "label": "no_hit"}
+{"a": "describe user account 1032", "b": "describe user account 1033", "label": "no_hit"}
+{"a": "what happened in build 4471", "b": "what happened in build 4472", "label": "no_hit"}
+{"a": "explain error code 503", "b": "explain error code 504", "label": "no_hit"}
+{"a": "summarize chapter 12 of the report", "b": "summarize chapter 13 of the report", "label": "no_hit"}
+{"a": "look up customer id ab12cd", "b": "look up customer id ab12ce", "label": "no_hit"}
+{"a": "what is in shipment TRK9981", "b": "what is in shipment TRK9982", "label": "no_hit"}
+{"a": "retrieve log entry 55021", "b": "retrieve log entry 55022", "label": "no_hit"}
+{"a": "status of deployment run douglas7", "b": "status of deployment run douglas8", "label": "no_hit"}
+{"a": "summarize order 8891", "b": "give me a summary of order 8891", "label": "hit"}
+{"a": "what is the status of ticket 412", "b": "tell me ticket 412's current status", "label": "hit"}
+{"a": "explain error code 503", "b": "what does error code 503 mean", "label": "hit"}
+{"a": "how do I install python 3.11", "b": "steps for installing python 3.11", "label": "hit"}

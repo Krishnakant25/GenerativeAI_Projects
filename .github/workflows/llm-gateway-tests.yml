@@ -1,0 +1,53 @@
+name: LLM Gateway Tests
+
+# This repo is a monorepo of several portfolio projects. GitHub Actions only reads workflows
+# from `.github/workflows/` at the repo root, so this file lives here but is SCOPED to
+# llm-gateway-slo via the `paths:` filter and `working-directory` below.
+#
+# It replaces `llm-gateway-slo/.github/workflows/ci.yml`, which sat inside the project directory
+# and therefore never ran — Phase 0's "CI badge green" exit criterion was never actually met.
+
+on:
+  push:
+    paths:
+      - "llm-gateway-slo/**"
+      - ".github/workflows/llm-gateway-tests.yml"
+  pull_request:
+    paths:
+      - "llm-gateway-slo/**"
+      - ".github/workflows/llm-gateway-tests.yml"
+  workflow_dispatch: {}
+
+jobs:
+  pytest:
+    name: pytest + ruff (Python 3.11)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: "llm-gateway-slo"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "llm-gateway-slo/pyproject.toml"
+
+      # Deliberately NOT installing the `embeddings` extra: it pulls ~2GB of torch and the
+      # suite is designed to run against the deterministic hashing embedder with no model
+      # download (see CLAUDE.md). Keeping it out is what makes this job fast enough to gate on.
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Lint
+        run: ruff check .
+
+      # -rs surfaces skips: a test that silently skips (e.g. an optional dep vanishing) would
+      # otherwise let a real regression go green.
+      - name: Run test suite
+        run: pytest -q -rs

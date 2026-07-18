@@ -50,6 +50,25 @@ class HashingEmbedder(Embedder):
         return _normalize_rows(out)
 
 
+def _model_dim(model) -> int:
+    """Read a SentenceTransformer's output dimension across library versions.
+
+    sentence-transformers has moved this accessor around between majors, and the naming is not
+    a simple old→new rename: as of 5.3.0 ``get_sentence_embedding_dimension`` is the *only* one
+    present, despite ``get_embedding_dimension`` being the documented successor elsewhere.
+    Blindly renaming the call breaks the currently-installed version, so try each known
+    accessor and fall back to measuring an actual encode — which is correct by construction and
+    costs one short forward pass, once, at lazy load.
+    """
+    for attr in ("get_sentence_embedding_dimension", "get_embedding_dimension"):
+        getter = getattr(model, attr, None)
+        if callable(getter):
+            dim = getter()
+            if dim:
+                return int(dim)
+    return int(model.encode(["probe"], convert_to_numpy=True).shape[1])
+
+
 class SentenceTransformerEmbedder(Embedder):
     """all-MiniLM-L6-v2 via sentence-transformers. Lazily loaded on first use."""
 
@@ -63,7 +82,7 @@ class SentenceTransformerEmbedder(Embedder):
             from sentence_transformers import SentenceTransformer
 
             self._model = SentenceTransformer(self._model_name)
-            self.dim = self._model.get_sentence_embedding_dimension()
+            self.dim = _model_dim(self._model)
         return self._model
 
     def embed(self, texts: list[str]) -> np.ndarray:

@@ -70,8 +70,22 @@ docker compose up -d --build
 docker compose exec ollama ollama pull llama3.2:3b   # once; ~2GB into the ollama-models volume
 ```
 
-The first build takes a while (torch on ARM) and the image lands around 2.5GB — see ADR-0003 for
-why that cost is accepted rather than engineered away.
+The first build takes a while (torch on ARM). **Measured 2026-07-18** by building the real target
+platform under QEMU on a dev laptop (`docker buildx build --platform linux/arm64 .`):
+
+| | x86_64 | **linux/arm64 (the deploy target)** |
+|---|---|---|
+| Image size | 2.2 GB | **478 MB** |
+| torch | 2.13.0+cpu | **2.13.0+cpu** |
+| CUDA/nvidia wheels | none | **none** |
+| Build time | — | ~22 min under emulation (far less native) |
+
+The ARM image is **~4.6x smaller than x86**, not larger as previously assumed here. aarch64 torch
+carries none of the MKL/oneDNN bulk the x86 CPU wheel does. The concern that torch might have no
+aarch64 wheel and fail to resolve did not materialize — PyPI's ARM CPU wheels resolved cleanly
+through the `--extra-index-url` arrangement in the Dockerfile. See ADR-0003.
+
+Emulated builds are slow; on the VM itself this builds natively and much faster.
 
 Verify:
 

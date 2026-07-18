@@ -95,17 +95,27 @@ prevent, and the guard in `cache/guards.py` does not cover it: it handles polari
 argument swaps, not identifier collisions. The eval set (100 pairs) has only ~5 pairs of this
 shape, which is why the operating point looks clean.
 
-Not fixed here — changing a guard or threshold requires re-running the cache eval and is Phase 3
-work, not load-test work. Logged as the top follow-up.
+**Fixed 2026-07-18.** 16 pairs of this shape were added to `eval/data/cache_pairs.jsonl` (12
+must-not-hit with differing IDs, 4 should-hit with *matching* IDs so the eval catches the guard
+over-firing), and `guards.py` gained an identifier-mismatch rule: it rejects a candidate hit when
+both prompts carry identifiers and the sets differ. Measured on the new 116-pair set:
+
+| | Before | After |
+|---|---|---|
+| False-hit rate at 0.90, guard on | 0.0% | **0.0%** |
+| False-hit rate at 0.90, guard **off** | 10.0% (5) | **24.2% (15)** |
+| Recall | 58.0% | **59.3%** |
+| Chosen threshold | 0.90 | **0.90** (unchanged) |
+
+The guard-off column is the real finding: this failure class was almost a quarter of the
+must-not-hit set and nothing was catching it. Recall did not regress — it rose slightly, because
+the matching-identifier pairs are served correctly. Threshold unchanged, so no config edit.
 
 ## Follow-ups
 
-1. **Identifier-collision false hits in the semantic cache** (above). Add must-not-hit pairs
-   differing only by an ID to `eval/data/cache_pairs.jsonl`, extend the guard, re-run
-   `python eval/run_cache_eval.py`, re-tune the threshold from the reported operating point.
-2. **Re-run this test on the deployed VM with a hosted provider key** — the only way to get the
+1. **Re-run this test on the deployed VM with a hosted provider key** — the only way to get the
    miss-path and before/after-cache numbers Phase 6 actually calls for.
-3. **Exercise the shedding path under load** once a provider is slow-but-working rather than
+2. **Exercise the shedding path under load** once a provider is slow-but-working rather than
    failing outright.
-4. **Consider multiple uvicorn workers** — a single worker let slow provider calls tax cached
+3. **Consider multiple uvicorn workers** — a single worker let slow provider calls tax cached
    requests; worth measuring before blaming the gateway's own overhead.
