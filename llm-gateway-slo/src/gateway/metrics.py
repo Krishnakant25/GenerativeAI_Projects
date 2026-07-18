@@ -39,6 +39,12 @@ def render(summary: Summary, breakers: dict[str, CircuitBreaker]) -> str:
         "Requests rejected by policy (budget, rate limit, PII, bad request).",
         "counter",
     )
+    metric(
+        "gateway_shed_total",
+        summary.shed,
+        "Requests shed under overload (429 + Retry-After); excluded from availability.",
+        "counter",
+    )
     metric("gateway_availability_ratio", round(summary.availability, 5),
            "success / (success + provider_error).")
     metric("gateway_latency_ms", round(summary.latency_p50_ms, 2),

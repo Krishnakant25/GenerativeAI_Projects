@@ -22,6 +22,11 @@ class Alerter:
     async def breaker_opened(self, provider: str) -> None:  # pragma: no cover
         ...
 
+    async def spend_anomaly(  # pragma: no cover
+        self, key_name: str, today_usd: float, baseline_usd: float
+    ) -> None:
+        ...
+
 
 class LoggingAlerter(Alerter):
     async def budget_warning(self, key_name: str, dimension: str) -> None:
@@ -29,6 +34,12 @@ class LoggingAlerter(Alerter):
 
     async def breaker_opened(self, provider: str) -> None:
         logger.warning("circuit breaker opened: provider=%s", provider)
+
+    async def spend_anomaly(self, key_name: str, today_usd: float, baseline_usd: float) -> None:
+        logger.warning(
+            "spend anomaly: key=%s today=$%.4f baseline=$%.4f/day",
+            key_name, today_usd, baseline_usd,
+        )
 
 
 class TelegramAlerter(Alerter):
@@ -53,6 +64,13 @@ class TelegramAlerter(Alerter):
     async def breaker_opened(self, provider: str) -> None:
         await self._fallback.breaker_opened(provider)
         await self._send(f"🔴 circuit breaker opened: provider={provider}")
+
+    async def spend_anomaly(self, key_name: str, today_usd: float, baseline_usd: float) -> None:
+        await self._fallback.spend_anomaly(key_name, today_usd, baseline_usd)
+        await self._send(
+            f"💸 spend anomaly: key={key_name} today=${today_usd:.4f} "
+            f"(baseline ${baseline_usd:.4f}/day) — runaway loop?"
+        )
 
 
 def build_alerter(env: dict[str, str]) -> Alerter:

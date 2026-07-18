@@ -42,6 +42,7 @@ class _Entry:
     content: str
     usage: Usage
     created_at: float
+    group: str | None = None  # invalidation group (the inserting key), for targeted purges
 
 
 @dataclass
@@ -128,6 +129,7 @@ class SemanticCache:
         content: str,
         usage: Usage,
         embedding: np.ndarray,
+        group: str | None = None,
     ) -> None:
         entry = _Entry(
             model_class=request.model,
@@ -137,11 +139,28 @@ class SemanticCache:
             content=content,
             usage=usage,
             created_at=self._clock(),
+            group=group,
         )
         async with self._lock:
             self._exact[entry.exact_key] = entry
             self._entries.append(entry)
             self._evict_if_needed()
+
+    async def purge(self, group: str | None = None) -> int:
+        """Drop cached entries. With a ``group``, only entries that group inserted (a key
+        purging its own namespace after its knowledge changes); with ``None``, everything.
+        Returns the number of entries removed."""
+        async with self._lock:
+            if group is None:
+                purged = len(self._entries)
+                self._entries = []
+                self._exact = {}
+                return purged
+            keep = [e for e in self._entries if e.group != group]
+            purged = len(self._entries) - len(keep)
+            self._entries = keep
+            self._exact = {e.exact_key: e for e in keep}
+            return purged
 
     # -- internals ---------------------------------------------------------
 

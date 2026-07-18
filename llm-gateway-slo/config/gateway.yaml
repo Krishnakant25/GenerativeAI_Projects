@@ -29,6 +29,9 @@ keys:
   - name: local-dev
     key: dev-key-local
     models: ["chat-default", "chat-fast"]
+    # Admission priority class (interactive > standard > batch). Under overload, batch
+    # sheds first with 429 + Retry-After; interactive queues longest.
+    priority: standard
     # Budgets (Phase 4). Omit a dimension for unlimited. requests/tokens are per-day,
     # cost is per-month (UTC); counters persist across restarts.
     budget:
@@ -44,6 +47,43 @@ keys:
       enabled: true
       mode: redact
     cache: true
+
+  # Load-test key (Phase 6, loadtest/locustfile.py). Deliberately generous limits: a load test
+  # run against a normally-provisioned key measures that key's rate limit rather than the
+  # gateway, which is not the number we want to publish. Local dev only — a public deploy
+  # should drop this key or replace it with a key_hash (docs/deploy.md §3).
+  - name: loadtest
+    key: loadtest-key-local
+    models: ["chat-default", "chat-fast"]
+    priority: standard
+    budget:
+      requests_per_day: 1000000
+      tokens_per_day: 100000000
+    rate_limit:
+      rate_per_sec: 10000
+      burst: 10000
+    pii:
+      enabled: true
+      mode: redact
+    cache: true
+
+  # Same as `loadtest` but with the cache off, so the load test can measure the provider path
+  # in isolation. Textually-unique prompts do NOT reliably miss a semantic cache — disabling
+  # the cache by key is the only dependable way to isolate provider latency.
+  - name: loadtest-nocache
+    key: loadtest-nocache-key-local
+    models: ["chat-default", "chat-fast"]
+    priority: standard
+    budget:
+      requests_per_day: 1000000
+      tokens_per_day: 100000000
+    rate_limit:
+      rate_per_sec: 10000
+      burst: 10000
+    pii:
+      enabled: true
+      mode: redact
+    cache: false
 
 # Per-provider reliability knobs (Phase 2). Timeout is the per-call budget; the
 # circuit breaker opens after `fail_threshold` failures within `window_s`, then
@@ -81,6 +121,27 @@ cache:
   similarity_threshold: 0.90   # chosen operating point (0% false-hit) — see docs/cache-eval.md
   ttl_s: 86400        # 24h
   max_entries: 10000
+
+# Priority admission + load shedding. max_concurrent is the number of provider dispatch
+# slots (cache hits and policy rejections never consume one); omit or set null to disable.
+# Per-class queue caps: batch is 0 so it sheds immediately when saturated. A shed is
+# deliberate backpressure, traced as outcome "shed" and excluded from availability.
+admission:
+  max_concurrent: 8
+  queue_limit_interactive: 32
+  queue_limit_standard: 16
+  queue_limit_batch: 0
+  retry_after_s: 1.0
+
+# Spend anomaly watch (runaway-loop detection). A key alerts when today's spend exceeds
+# multiplier × its trailing baseline_days daily average; never below the min_usd floor.
+# A key with no history alerts on any spend above the floor.
+spendwatch:
+  enabled: true
+  multiplier: 3.0
+  min_usd: 0.05
+  baseline_days: 7
+  interval_s: 3600
 
 # Published SLO targets (Phase 5). The status page grades measured numbers against these.
 slo:

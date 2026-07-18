@@ -86,6 +86,7 @@ def render(summary: Summary, slo: SLOSettings, incidents: list[Incident]) -> str
     rows.append(_card(str(summary.success), "successful"))
     rows.append(_card(str(summary.provider_error), "provider errors"))
     rows.append(_card(str(summary.client_error), "rejected (policy)"))
+    rows.append(_card(str(summary.shed), "shed (overload)"))
     rows.append(_card(f"{summary.cache_hit_ratio:.0%}", "cache hit rate"))
     rows.append(_card(f"{summary.fallback_used}", "served via fallback"))
     rows.append(_card(f"${summary.cost_usd_total:.4f}", "cost (window)"))

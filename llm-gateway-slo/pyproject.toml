@@ -30,6 +30,10 @@ dev = [
 embeddings = [
     "sentence-transformers>=2.7",
 ]
+# Load testing (Phase 6 → docs/loadtest.md). Not needed to run or test the gateway.
+load = [
+    "locust>=2.29",
+]
 
 [build-system]
 requires = ["hatchling"]

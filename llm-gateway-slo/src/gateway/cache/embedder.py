@@ -22,6 +22,7 @@ _TOKEN = re.compile(r"[a-z0-9]+")
 
 class Embedder(abc.ABC):
     dim: int
+    name: str = "local/unknown"  # reported by /v1/embeddings as the model actually used
 
     @abc.abstractmethod
     def embed(self, texts: list[str]) -> np.ndarray:
@@ -39,6 +40,7 @@ class HashingEmbedder(Embedder):
 
     def __init__(self, dim: int = 128):
         self.dim = dim
+        self.name = "local/hashing"
 
     def embed(self, texts: list[str]) -> np.ndarray:
         out = np.zeros((len(texts), self.dim), dtype=np.float32)
@@ -54,6 +56,7 @@ class SentenceTransformerEmbedder(Embedder):
     def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
         self._model_name = model_name
         self._model = None
+        self.name = f"local/{model_name}"
 
     def _ensure(self):
         if self._model is None:

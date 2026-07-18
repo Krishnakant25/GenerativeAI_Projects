@@ -82,6 +82,33 @@ class ChatCompletionResponse(BaseModel):
         )
 
 
+class EmbeddingsRequest(BaseModel):
+    """Incoming OpenAI ``/v1/embeddings`` request. The gateway serves these from its own
+    local embedder (the same model backing the semantic cache) at $0 — ``model`` is accepted
+    for SDK compatibility but the response reports the embedder actually used."""
+
+    model_config = ConfigDict(extra="allow")
+
+    model: str
+    input: str | list[str]
+
+    def texts(self) -> list[str]:
+        return [self.input] if isinstance(self.input, str) else list(self.input)
+
+
+class EmbeddingItem(BaseModel):
+    object: str = "embedding"
+    index: int
+    embedding: list[float]
+
+
+class EmbeddingsResponse(BaseModel):
+    object: str = "list"
+    data: list[EmbeddingItem]
+    model: str
+    usage: Usage = Field(default_factory=Usage)
+
+
 def error_body(message: str, err_type: str, code: str | None = None) -> dict:
     """OpenAI-shaped error envelope."""
     return {"error": {"message": message, "type": err_type, "code": code}}

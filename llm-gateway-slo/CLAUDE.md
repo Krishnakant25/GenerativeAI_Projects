@@ -16,7 +16,13 @@ skipping, async SQLite tracing, mock-provider harness, chaos suite, semantic cac
 + eval-tuned threshold + antonym/swap guard), persistent per-key **budgets** (Hypothesis property
 test), token-bucket **rate limits**, **PII redaction** (reversible, eval'd), **alerts**
 (logging/Telegram), and **observability** (`/metrics` Prometheus, self-rendered `/status`,
-`/admin/overview`, SLO grading, incident history from postmortems). **Next up: Phase 6 (deploy,
+`/admin/overview`, SLO grading, incident history from postmortems). Post-P5 retrofits (Jul 2026):
+**priority admission + load shedding** (`admission.py`; per-key `priority` class, batch sheds
+first with 429 + `Retry-After`, outcome `shed` excluded from availability but published),
+**`/v1/embeddings`** (served by the shared cache embedder at $0; reports the embedder actually
+used), **cache invalidation groups** (entries tagged with the inserting key; `POST
+/admin/cache/purge`), and **spend anomaly alerts** (`spendwatch.py`; today vs. trailing-7-day
+baseline, dedup per key per UTC day, started in lifespan only). **Next up: Phase 6 (deploy,
 dogfood, operate — the public URL, load test, and real ops history).** When a decision in
 `DECISIONS.md` gets made, record it as an ADR in `docs/decisions/`. Do not silently deviate from a
 chosen default — surface it.
@@ -28,9 +34,13 @@ the trace DB (WAL); the request path only ever enqueues traces. `/metrics` and `
 `kind` in `_finish_error` when adding new rejection paths.
 
 **Request path order in `service.complete()`** (matches ARCHITECTURE.md): rate-limit → budget
-admit → PII redact → cache lookup → provider fallback chain → restore PII in response → settle
-budget → trace. `complete()` takes either a full `KeyPolicy` (enforces budget/rate/PII/cache) or
-the lightweight `key_name`/`cache_enabled` args (tests, no policy enforcement).
+admit → PII redact → cache lookup → **admission (priority slot; may shed)** → provider fallback
+chain → restore PII in response → settle budget → trace. Admission gates provider dispatch only —
+cache hits and policy rejections never consume a slot, and the slot is released in a `finally`.
+`complete()` takes either a full `KeyPolicy` (enforces budget/rate/PII/cache/priority) or the
+lightweight `key_name`/`cache_enabled` args (tests, no policy enforcement, priority "standard").
+Outcome kinds in `_finish_error`: `provider_error` (counts against SLO), `client_error`
+(caller's fault), `shed` (gateway backpressure) — the latter two are excluded from availability.
 
 **Eval-tuned constants are load-bearing:** the cache `similarity_threshold` (0.90) and the guard
 in `gateway/cache/guards.py` come from `docs/cache-eval.md`. If you change the embedder, dataset,

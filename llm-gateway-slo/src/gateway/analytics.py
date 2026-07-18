@@ -33,6 +33,7 @@ class Summary:
     success: int = 0
     provider_error: int = 0
     client_error: int = 0
+    shed: int = 0
     availability: float = 1.0
     latency_p50_ms: float = 0.0
     latency_p95_ms: float = 0.0
@@ -68,6 +69,15 @@ class Analytics:
         rows = await self._rows_since(cutoff)
         return self._summarize(rows, window_s)
 
+    async def spend_by_key(self, start_ts: float, end_ts: float) -> dict[str, float]:
+        """Total provider cost per key over ``[start_ts, end_ts)`` — feeds the spend watcher."""
+        async with aiosqlite.connect(self._db_path) as db, db.execute(
+            "SELECT key_name, COALESCE(SUM(cost_usd), 0.0) FROM traces "
+            "WHERE ts >= ? AND ts < ? AND key_name IS NOT NULL GROUP BY key_name",
+            (start_ts, end_ts),
+        ) as cur:
+            return {row[0]: row[1] async for row in cur}
+
     async def recent(self, limit: int = 20) -> list[dict]:
         """Most recent traces for the admin traffic tail."""
         async with aiosqlite.connect(self._db_path) as db:
@@ -102,6 +112,10 @@ class Analytics:
                 success_latencies.append(r["latency_ms"])
             elif outcome == "client_error":
                 s.client_error += 1
+            elif outcome == "shed":
+                # Load shedding is the gateway's backpressure contract (429 + Retry-After),
+                # not a provider failure — excluded from availability but reported.
+                s.shed += 1
             else:
                 s.provider_error += 1
 

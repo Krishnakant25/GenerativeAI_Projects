@@ -10,6 +10,7 @@ import hashlib
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -49,6 +50,7 @@ class KeyPolicy(BaseModel):
     key_hash: str
     models: list[str]
     cache: bool = True  # per-key semantic-cache opt-out
+    priority: Literal["interactive", "standard", "batch"] = "standard"
     budget: BudgetSettings = Field(default_factory=BudgetSettings)
     rate_limit: RateLimitSettings | None = None
     pii: PIISettings = Field(default_factory=PIISettings)
@@ -86,6 +88,38 @@ class SLOSettings(BaseModel):
     window_days: int = 30
 
 
+class AdmissionSettings(BaseModel):
+    """Priority admission control (step ②). ``max_concurrent`` is the number of provider
+    dispatch slots; ``None`` disables admission entirely. Queue limits are per priority
+    class — batch defaults to 0 so it sheds immediately when the gateway is saturated."""
+
+    max_concurrent: int | None = None
+    queue_limit_interactive: int = 32
+    queue_limit_standard: int = 16
+    queue_limit_batch: int = 0
+    retry_after_s: float = 1.0
+
+    def queue_limits(self) -> dict[str, int]:
+        return {
+            "interactive": self.queue_limit_interactive,
+            "standard": self.queue_limit_standard,
+            "batch": self.queue_limit_batch,
+        }
+
+
+class SpendWatchSettings(BaseModel):
+    """Spend-anomaly detection (control plane). A key alerts when today's spend exceeds
+    ``multiplier`` × its trailing ``baseline_days`` daily average — and never below the
+    ``min_usd`` floor. A key with no history alerts on any spend above the floor (a key
+    that historically spends nothing suddenly spending *is* the anomaly)."""
+
+    enabled: bool = True
+    multiplier: float = 3.0
+    min_usd: float = 0.05
+    baseline_days: int = 7
+    interval_s: float = 3600.0
+
+
 class CacheSettings(BaseModel):
     enabled: bool = True
     embedder: str = "sentence-transformers"  # or "hashing" (offline/tests)
@@ -103,6 +137,8 @@ class GatewayConfig(BaseModel):
     retry: RetrySettings = Field(default_factory=RetrySettings)
     cache: CacheSettings = Field(default_factory=CacheSettings)
     slo: SLOSettings = Field(default_factory=SLOSettings)
+    admission: AdmissionSettings = Field(default_factory=AdmissionSettings)
+    spendwatch: SpendWatchSettings = Field(default_factory=SpendWatchSettings)
 
     def provider_settings(self, provider: str) -> ProviderSettings:
         return self.providers.get(provider, ProviderSettings())
@@ -140,6 +176,7 @@ def load_config(path: str | os.PathLike | None = None) -> GatewayConfig:
                 key_hash=key_hash,
                 models=entry["models"],
                 cache=entry.get("cache", True),
+                priority=entry.get("priority", "standard"),
                 budget=BudgetSettings(**entry.get("budget", {})),
                 rate_limit=(
                     RateLimitSettings(**entry["rate_limit"])
@@ -158,6 +195,8 @@ def load_config(path: str | os.PathLike | None = None) -> GatewayConfig:
         retry=RetrySettings(**raw.get("retry", {})),
         cache=CacheSettings(**raw.get("cache", {})),
         slo=SLOSettings(**raw.get("slo", {})),
+        admission=AdmissionSettings(**raw.get("admission", {})),
+        spendwatch=SpendWatchSettings(**raw.get("spendwatch", {})),
     )
 
 

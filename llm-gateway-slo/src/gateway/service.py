@@ -22,6 +22,7 @@ import time
 import uuid
 from collections.abc import Callable
 
+from gateway.admission import AdmissionController, ShedError
 from gateway.alerts import Alerter
 from gateway.budget import BudgetExceeded, BudgetLedger, Reservation
 from gateway.cache import SemanticCache
@@ -43,9 +44,10 @@ from gateway.tracing import Trace, TraceStore
 class GatewayError(Exception):
     """The request could not be served (provider failure, budget, rate limit, or policy)."""
 
-    def __init__(self, message: str, status_code: int = 502):
+    def __init__(self, message: str, status_code: int = 502, retry_after_s: float | None = None):
         super().__init__(message)
         self.status_code = status_code
+        self.retry_after_s = retry_after_s  # surfaces as a Retry-After header on shed (429)
 
 
 class ChatService:
@@ -78,6 +80,16 @@ class ChatService:
             max_delay_s=config.retry.max_delay_s,
         )
         self._breakers: dict[str, CircuitBreaker] = {}
+        adm = config.admission
+        self._admission = (
+            AdmissionController(
+                adm.max_concurrent,
+                queue_limits=adm.queue_limits(),
+                retry_after_s=adm.retry_after_s,
+            )
+            if adm.max_concurrent is not None
+            else None
+        )
 
     def breaker(self, provider: str) -> CircuitBreaker:
         """The breaker for a provider, created on first use from its config settings.
@@ -166,47 +178,67 @@ class ChatService:
             )
             raise GatewayError(f"unknown model class '{request.model}'", status_code=404)
 
-        last_error = "no providers attempted"
-        for depth, attempt in enumerate(plan.attempts):
-            provider = self._providers.get(attempt.provider)
-            label = f"{attempt.provider}:{attempt.model}"
-            if provider is None:
-                trace.attempts.append(f"{label} [unconfigured]")
-                last_error = f"provider '{attempt.provider}' not configured"
-                continue
-
-            breaker = self.breaker(attempt.provider)
-            was_closed = breaker.state.value == "closed"
-            if not breaker.allow():
-                trace.attempts.append(f"{label} [{breaker.state.value}]")
-                last_error = f"provider '{attempt.provider}' circuit {breaker.state.value}"
-                continue
-
-            trace.attempts.append(label)
+        # ⑤ Admission — gates provider dispatch only, so policy checks and cache hits never
+        # consume a slot. A shed is the gateway's explicit backpressure choice, traced as its
+        # own outcome kind (excluded from availability like client_error, but reported).
+        priority = policy.priority if policy is not None else "standard"
+        if self._admission is not None:
             try:
-                result = await self._call_with_retry(provider, attempt.model, request, breaker)
-            except ProviderBadRequest as exc:
-                # The request itself is invalid; fallback won't help, and it's not a
-                # provider-health signal, so the breaker is untouched. Fail fast.
-                self._finish_error(trace, started, str(exc), depth=depth, kind="client_error")
-                raise GatewayError(str(exc), status_code=400) from exc
-            except ProviderError as exc:
-                last_error = str(exc)
-                await self._maybe_alert_breaker(attempt.provider, was_closed, breaker)
-                continue
+                await self._admission.acquire(priority)
+            except ShedError as exc:
+                self._finish_error(trace, started, str(exc), kind="shed")
+                raise GatewayError(
+                    "gateway overloaded, retry later",
+                    status_code=429,
+                    retry_after_s=exc.retry_after_s,
+                ) from exc
+        try:
+            last_error = "no providers attempted"
+            for depth, attempt in enumerate(plan.attempts):
+                provider = self._providers.get(attempt.provider)
+                label = f"{attempt.provider}:{attempt.model}"
+                if provider is None:
+                    trace.attempts.append(f"{label} [unconfigured]")
+                    last_error = f"provider '{attempt.provider}' not configured"
+                    continue
 
-            if use_cache and embedding is not None:
-                await self._cache.insert(request, result.content, result.usage, embedding)
-            cost = self._cost(attempt.provider, result.usage)
-            await self._settle(reservation, result.usage.total_tokens, cost, policy)
-            self._finish_success(trace, started, attempt, result, depth)
-            return ChatCompletionResponse.of(
-                request.model, restore(result.content, mapping), result.usage
-            )
+                breaker = self.breaker(attempt.provider)
+                was_closed = breaker.state.value == "closed"
+                if not breaker.allow():
+                    trace.attempts.append(f"{label} [{breaker.state.value}]")
+                    last_error = f"provider '{attempt.provider}' circuit {breaker.state.value}"
+                    continue
 
-        detail = f"all providers failed for '{request.model}': {last_error}"
-        self._finish_error(trace, started, detail, depth=len(plan.attempts) - 1)
-        raise GatewayError(detail, status_code=502)
+                trace.attempts.append(label)
+                try:
+                    result = await self._call_with_retry(provider, attempt.model, request, breaker)
+                except ProviderBadRequest as exc:
+                    # The request itself is invalid; fallback won't help, and it's not a
+                    # provider-health signal, so the breaker is untouched. Fail fast.
+                    self._finish_error(trace, started, str(exc), depth=depth, kind="client_error")
+                    raise GatewayError(str(exc), status_code=400) from exc
+                except ProviderError as exc:
+                    last_error = str(exc)
+                    await self._maybe_alert_breaker(attempt.provider, was_closed, breaker)
+                    continue
+
+                if use_cache and embedding is not None:
+                    await self._cache.insert(
+                        request, result.content, result.usage, embedding, group=key_name
+                    )
+                cost = self._cost(attempt.provider, result.usage)
+                await self._settle(reservation, result.usage.total_tokens, cost, policy)
+                self._finish_success(trace, started, attempt, result, depth)
+                return ChatCompletionResponse.of(
+                    request.model, restore(result.content, mapping), result.usage
+                )
+
+            detail = f"all providers failed for '{request.model}': {last_error}"
+            self._finish_error(trace, started, detail, depth=len(plan.attempts) - 1)
+            raise GatewayError(detail, status_code=502)
+        finally:
+            if self._admission is not None:
+                self._admission.release()
 
     # -- policy helpers ----------------------------------------------------
 

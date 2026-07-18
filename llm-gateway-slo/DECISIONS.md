@@ -45,3 +45,16 @@ Repo/product name. Needs to be memorable on a resume line and GitHub.
 ## D9 — License & positioning
 - **(a) MIT + "self-host it" README** — maximizes stars/users signal. *(default)*
 - (b) Source-available, portfolio-only.
+
+## D10 — Post-v1.0 roadmap order (Phases 7–8)
+- **(a) Structured-output enforcement (`v1.1`) first, then drift canaries + replay lab (`v1.2`)**
+  — enforcement is a user-facing feature with a citable benchmark; canaries/replay gain value the
+  longer they run, but need traffic history first. *(default)*
+- (b) Canaries + replay first — start the drift-detection clock earlier; enforcement later.
+- (c) Cut one of them entirely — a smaller, fully-operated surface beats a bigger, thinner one;
+  legitimate call if time gets tight.
+
+## D11 — Structured-output enforcement default posture
+- **(a) Opt-in per key** — conservative; enforcement latency is visible in the benchmark before
+  anyone pays it. *(default)*
+- (b) On by default for requests declaring `response_format` — stronger product claim, bolder.
