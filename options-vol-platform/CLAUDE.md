@@ -1,6 +1,6 @@
 # Options Vol Platform — notes for Claude
 
-## Current state (2026-11-29)
+## Current state (2026-12-01; Parts 1-2 pushed to GitHub in 12 commits)
 Parts 1-2 done: P0-P4 quant core, collector, P5 store + chain builder, P6 Heston calibration,
 P7 SVI/SSVI surfaces + cleaning. Rust core (volcore), OCaml payoff DSL + arbitrage checker.
 P13 dropped (ADR-0004). Next: P8 neural surrogate, P9 deep hedging (Part 3).
@@ -26,8 +26,12 @@ discuss it at the end. Explanations go in chat, not lesson files. The engagement
 deferred until the product is done and is then run live; its event script stays hidden.
 
 ## Rules
-- **Never commit.** Krishna commits at the end. When he does: stage only
-  `options-vol-platform/` and `.github/workflows/options-vol-platform-tests.yml`. Never `git add -A`.
+- **Commits (changed 2026-12-01):** Krishna asked for commits to
+  `github.com/Krishnakant25/GenerativeAI_Projects` (this project is the `options-vol-platform/`
+  folder of that monorepo). Commit one logical piece at a time, `type(options-vol): ...`
+  messages, and push to `main` as a fast-forward only (never force). Stage explicit paths:
+  `options-vol-platform/` and `.github/workflows/options-vol-platform-tests.yml`. Never
+  `git add -A`: the repo holds other projects and their uncommitted work, which must stay untouched.
 - Every numerical method is tested against an independent reference (closed form, another
   method, QuantLib, or the other backend).
 - `product/` never imports or mentions `engagement/` or the client.
