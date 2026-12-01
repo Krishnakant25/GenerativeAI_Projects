@@ -26,7 +26,7 @@ from volplatform.montecarlo.gbm import MCResult
 PSI_C = 1.5
 
 
-def _qe_paths(S, T, r, q, p: HestonParams, n_steps, n_paths, rng) -> tuple[np.ndarray, float]:
+def _qe_paths(S, T, r, q, p: HestonParams, n_steps, n_paths, rng, record: bool = False):
     dt = T / n_steps
     k, th, xi, rho = p.kappa, p.theta, p.xi, p.rho
     e = np.exp(-k * dt)
@@ -41,6 +41,8 @@ def _qe_paths(S, T, r, q, p: HestonParams, n_steps, n_paths, rng) -> tuple[np.nd
     x = np.full(n_paths, np.log(S))
     v = np.full(n_paths, p.v0)
     vmin = np.inf
+    if record:
+        xs, vs = [x.copy()], [v.copy()]
     for _ in range(n_steps):
         m = th + (v - th) * e
         psi = (v * c1 + c2) / (m * m)
@@ -75,7 +77,19 @@ def _qe_paths(S, T, r, q, p: HestonParams, n_steps, n_paths, rng) -> tuple[np.nd
         )
         v = v_next
         vmin = min(vmin, float(v.min()))
+        if record:
+            xs.append(x.copy())
+            vs.append(v.copy())
+    if record:
+        return np.exp(np.stack(xs, axis=1)), np.stack(vs, axis=1)
     return np.exp(x), vmin
+
+
+def simulate_heston_paths(
+    S, T, r, q, params: HestonParams, n_steps: int, n_paths: int, rng: np.random.Generator
+) -> tuple[np.ndarray, np.ndarray]:
+    """Full QE paths: (spot, variance), each of shape (n_paths, n_steps + 1). NumPy only."""
+    return _qe_paths(S, T, r, q, params, n_steps, n_paths, rng, record=True)
 
 
 def simulate_heston_qe(
