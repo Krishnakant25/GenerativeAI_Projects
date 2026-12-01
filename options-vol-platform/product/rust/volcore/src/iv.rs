@@ -8,6 +8,7 @@ use crate::bs;
 
 pub const LO: f64 = 1e-6;
 pub const HI: f64 = 5.0;
+pub const MIN_TIME_VALUE: f64 = 1e-12;
 
 /// No-arbitrage bounds (lower, upper) for a European option price.
 pub fn bounds(s: f64, k: f64, t: f64, r: f64, q: f64, is_call: bool) -> (f64, f64) {
@@ -36,6 +37,11 @@ pub fn implied_vol(
     }
     let (lb, ub) = bounds(s, k, t, r, q, is_call);
     if price <= lb || price >= ub {
+        return f64::NAN;
+    }
+    // Time value below double-precision resolution carries no vol information: with an
+    // absolute tolerance the solver would "converge" at its starting guess.
+    if price - lb < MIN_TIME_VALUE * s.max(k) {
         return f64::NAN;
     }
     let f = |sig: f64| bs::price(s, k, t, r, q, sig, is_call) - price;
@@ -91,6 +97,12 @@ mod tests {
                 assert!((iv - sig).abs() < 1e-6, "k={k} sig={sig} iv={iv}");
             }
         }
+    }
+
+    #[test]
+    fn unresolvable_time_value_is_nan() {
+        // A 2.5e-14 price used to "converge" at the starting guess.
+        assert!(implied_vol(2.5e-14, 1.0, 1.07, 0.05, 0.0, 0.0, true, 1e-12, 100).is_nan());
     }
 
     #[test]

@@ -50,3 +50,10 @@ def test_vectorised_matches_scalar_and_keeps_shape():
     out = implied_vol_vec(p, 100.0, K, 0.75, 0.02, 0.0, "put")
     assert out.shape == (2, 2)
     assert np.allclose(out, 0.3, atol=1e-7)
+
+
+def test_unresolvable_time_value_is_nan():
+    # Found by the P8 surrogate benchmark: a 2.5e-14 price "converged" at the starting guess
+    # (0.025) because the absolute tolerance exceeded the price itself.
+    assert np.isnan(implied_vol(2.5e-14, 1.0, 1.07, 0.05, 0.0, 0.0, "call"))
+    assert np.isnan(implied_vol_vec(np.array([2.5e-14]), 1.0, 1.07, 0.05, 0.0, 0.0, "call"))[0]

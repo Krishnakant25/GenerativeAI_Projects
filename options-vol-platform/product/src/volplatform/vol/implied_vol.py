@@ -1,7 +1,8 @@
 """Implied volatility: the sigma that makes Black-Scholes reproduce a quoted price.
 
 Algorithm (same as the Rust core):
-1. Reject prices outside the no-arbitrage bounds -> nan (never a fake number).
+1. Reject prices outside the no-arbitrage bounds, or with a time value below 1e-12 of
+   max(S, K) (below double precision), -> nan (never a fake number).
 2. Start Newton from the Brenner-Subrahmanyam guess sigma0 = sqrt(2*pi/T) * price / S.
 3. Keep a bracket [lo, hi] around the root. The price is strictly increasing in sigma, so
    the sign of (model - quote) tells which side to shrink. A Newton step that leaves the
@@ -17,6 +18,7 @@ import numpy as np
 from volplatform._accel import HAVE_RUST, rust
 
 LO, HI = 1e-6, 5.0
+MIN_TIME_VALUE = 1e-12
 _SQRT2 = math.sqrt(2.0)
 
 
@@ -61,6 +63,10 @@ def implied_vol(
         return math.nan
     lb, ub = price_bounds(S, K, T, r, q, option_type)
     if price <= lb or price >= ub:
+        return math.nan
+    # Time value below double-precision resolution carries no vol information: with an
+    # absolute tolerance the solver would "converge" at its starting guess.
+    if price - lb < MIN_TIME_VALUE * max(S, K):
         return math.nan
 
     def f(sig):
