@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.parquet
+*.pyd
+*.so
+product/rust/**/target/
+product/ocaml/_build/
+product/experiments/out/
+.pytest_cache/
+.ruff_cache/

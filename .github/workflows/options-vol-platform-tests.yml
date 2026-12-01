@@ -1,0 +1,80 @@
+name: Options Vol Platform Tests
+
+# Monorepo: scoped to options-vol-platform/ by the paths filter. Three jobs:
+#   python  - full fast suite with the Rust extension and the OCaml binary built
+#   rust    - cargo test + clippy on the volcore crate
+#   ocaml   - dune build + alcotest suite
+# Slow and network tests are excluded by pytest addopts; CI never assumes a GPU.
+
+on:
+  push:
+    paths:
+      - "options-vol-platform/**"
+      - ".github/workflows/options-vol-platform-tests.yml"
+  pull_request:
+    paths:
+      - "options-vol-platform/**"
+      - ".github/workflows/options-vol-platform-tests.yml"
+  workflow_dispatch: {}
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: options-vol-platform/product/rust/volcore
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: cargo clippy --release -- -D warnings
+      - run: cargo test --release --lib
+
+  ocaml:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: options-vol-platform/product/ocaml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.3"
+      - run: opam install -y dune yojson alcotest
+      - run: opam exec -- dune build
+      - run: opam exec -- dune test
+
+  python:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: options-vol-platform/product
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "options-vol-platform/product/pyproject.toml"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.3"
+      - name: Build OCaml payoff binary
+        working-directory: options-vol-platform/product/ocaml
+        run: opam install -y dune yojson && opam exec -- dune build
+      - name: Install package and Rust extension
+        run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          pip install --upgrade pip
+          pip install -e ".[dev]"
+          maturin develop --release -m rust/volcore/Cargo.toml
+      - name: Lint
+        run: . .venv/bin/activate && ruff check . && ruff format --check .
+      - name: Tests
+        run: . .venv/bin/activate && pytest -v -rs
