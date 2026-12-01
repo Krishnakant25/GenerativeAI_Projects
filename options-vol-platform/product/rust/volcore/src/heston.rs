@@ -81,13 +81,21 @@ pub fn qe_terminal(
                         let pp = (psi - 1.0) / (psi + 1.0);
                         let beta = (1.0 - pp) / m;
                         let u: f64 = g.gen();
-                        let vn = if u <= pp { 0.0 } else { ((1.0 - pp) / (1.0 - u)).ln() / beta };
-                        let k0 = -(pp + beta * (1.0 - pp) / (beta - big_a)).ln()
-                            - (k1 + 0.5 * k3) * v;
+                        let vn = if u <= pp {
+                            0.0
+                        } else {
+                            ((1.0 - pp) / (1.0 - u)).ln() / beta
+                        };
+                        let k0 =
+                            -(pp + beta * (1.0 - pp) / (beta - big_a)).ln() - (k1 + 0.5 * k3) * v;
                         (vn, k0)
                     };
                     let z: f64 = StandardNormal.sample(&mut g);
-                    x += drift + k0 + k1 * v + k2 * v_next + (k3 * v + k4 * v_next).max(0.0).sqrt() * z;
+                    x += drift
+                        + k0
+                        + k1 * v
+                        + k2 * v_next
+                        + (k3 * v + k4 * v_next).max(0.0).sqrt() * z;
                     v = v_next;
                     vmin = vmin.min(v);
                 }
@@ -113,7 +121,13 @@ mod tests {
     #[test]
     fn martingale_and_nonnegative_variance() {
         // Feller violated on purpose: 2*kappa*theta = 0.04 < xi^2 = 2.25.
-        let p = Params { v0: 0.04, kappa: 0.5, theta: 0.04, xi: 1.5, rho: -0.9 };
+        let p = Params {
+            v0: 0.04,
+            kappa: 0.5,
+            theta: 0.04,
+            xi: 1.5,
+            rho: -0.9,
+        };
         let (st, vmin) = qe_terminal(100.0, 1.0, 0.03, 0.0, &p, 50, 100_000, 5);
         assert!(vmin >= 0.0);
         let mean = st.iter().sum::<f64>() / st.len() as f64;

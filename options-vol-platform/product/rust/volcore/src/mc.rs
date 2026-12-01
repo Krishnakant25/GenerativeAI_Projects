@@ -112,7 +112,10 @@ mod tests {
         let exact = bs::price(100.0, 100.0, 1.0, 0.05, 0.0, 0.2, true);
         for m in 0..3u8 {
             let (p, se, _) = gbm_european(100.0, 100.0, 1.0, 0.05, 0.0, 0.2, true, 200_000, 7, m);
-            assert!((p - exact).abs() < 3.0 * se, "method {m}: {p} vs {exact} se {se}");
+            assert!(
+                (p - exact).abs() < 3.0 * se,
+                "method {m}: {p} vs {exact} se {se}"
+            );
         }
     }
 

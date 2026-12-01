@@ -392,6 +392,7 @@ name = "volcore"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "num-complex",
  "numpy",
  "pyo3",
  "rand",
