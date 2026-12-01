@@ -11,9 +11,11 @@ options-vol-platform/
       surface/                SVI/SSVI fits, quote cleaning, static-arbitrage checks
       data/                   collector, DuckDB store, chain builder (parity forwards), synthetic chains
       calibration.py          Heston calibration (COS search, quad report, multi-start)
+      surrogate/              P8: IV-surface MLP ensemble, data generation, LM calibration, OOD
+      hedging/                P9: Heston paths, hedging losses, delta and deep hedgers
       contracts.py            price any piecewise-linear payoff via the OCaml DSL
       _accel.py               optional dispatch to the Rust core
-    rust/volcore/             Rust (PyO3): batch BS + IV, parallel MC, Heston QE
+    rust/volcore/             Rust (PyO3): batch BS + IV, parallel MC, Heston QE, COS IV surfaces
     ocaml/                    OCaml: typed payoff DSL -> exact replication; arbitrage checker
     tests/                    pytest; QuantLib and cross-backend references
   engagement/                 (later) client deployment; imports product, never the reverse

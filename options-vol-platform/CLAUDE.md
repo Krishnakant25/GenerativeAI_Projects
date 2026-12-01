@@ -1,9 +1,11 @@
 # Options Vol Platform — notes for Claude
 
-## Current state (2026-12-01; Parts 1-2 pushed to GitHub in 12 commits)
-Parts 1-2 done: P0-P4 quant core, collector, P5 store + chain builder, P6 Heston calibration,
-P7 SVI/SSVI surfaces + cleaning. Rust core (volcore), OCaml payoff DSL + arbitrage checker.
-P13 dropped (ADR-0004). Next: P8 neural surrogate, P9 deep hedging (Part 3).
+## Current state (2026-12-02)
+Parts 1-3 done: P0-P4 quant core, collector, P5-P7 data/calibration/surfaces, P8 neural
+surrogate (ADR-0005), P9 deep hedging (ADR-0006). Rust core, OCaml payoff DSL. P13 dropped.
+Next: Part 4 (P10 risk engine, P11 service + UI; Docker needed). Models and the 1M-surface
+dataset live in VOLPLATFORM_MODEL_DIR (default D:\options-vol-models), outside the repo;
+regenerate with experiments/p8_surrogate.py generate/train.
 
 ## Findings worth keeping (2026-11-29)
 - COS Heston pricer: accuracy depends on the Feller ratio xi^2/(2 kappa theta); adaptive
@@ -19,6 +21,14 @@ P13 dropped (ADR-0004). Next: P8 neural surrogate, P9 deep hedging (Part 3).
   premium in puts); SVI slices show butterfly arbitrage in 16/23; Heston hits bounds
   (kappa 15, xi 2.8) with 4.2 vol-pt RMSE: it cannot fit steep short-dated smiles.
   ^SPX weekend quotes have blank bids, so no parity at all; weekday data needed.
+- P8 surrogate: mean IV error 0.0069 vol pt (spec < 0.1, pass); max 0.73 (spec < 0.5, FAIL,
+  rho ~ -0.95 corner); calibration 79-89x faster than P6 with 4 LM starts (spec 100x, FAIL;
+  2 starts hit ~117x but 1/40 fits lands in a local minimum, so rejected). Thresholds were
+  not relaxed. Ensemble spread tracks error (Spearman 0.85).
+- Both IV solvers used to "converge" at the start guess for prices below the absolute
+  tolerance (fake 0.025 labels); now NaN below time value 1e-12 * max(S, K).
+- P9: deep hedge has the lowest CVaR95 at 0/5/20 bp costs (2-4% vs info-matched delta,
+  5-9% vs implied-vol delta), by trading less; higher std. CVaR CIs not bootstrapped yet.
 
 ## Working method (changed 2026-11-29)
 Krishna asked to build the whole product in one go, with Claude writing the code, and to
