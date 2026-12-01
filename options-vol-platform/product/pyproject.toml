@@ -19,6 +19,7 @@ dependencies = [
 #     maturin develop --release -m rust/volcore/Cargo.toml
 # volplatform works without it (pure NumPy); with it, hot paths are dispatched to Rust.
 [project.optional-dependencies]
+ml = ["torch>=2.4"]
 dev = [
     "pytest>=8.2",
     "ruff>=0.5",

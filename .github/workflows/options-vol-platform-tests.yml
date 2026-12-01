@@ -4,7 +4,7 @@ name: Options Vol Platform Tests
 #   python  - full fast suite with the Rust extension and the OCaml binary built
 #   rust    - cargo test + clippy on the volcore crate
 #   ocaml   - dune build + alcotest suite
-# Slow and network tests are excluded by pytest addopts; CI never assumes a GPU.
+# Slow and network tests are excluded by pytest addopts; CI never assumes a GPU (CPU torch).
 
 on:
   push:
@@ -31,6 +31,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - run: cargo fmt --check
       - run: cargo clippy --release -- -D warnings
       - run: cargo test --release --lib
 
@@ -72,7 +73,8 @@ jobs:
           python -m venv .venv
           . .venv/bin/activate
           pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e ".[dev,ml]"
           maturin develop --release -m rust/volcore/Cargo.toml
       - name: Lint
         run: . .venv/bin/activate && ruff check . && ruff format --check .
