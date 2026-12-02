@@ -13,6 +13,7 @@ options-vol-platform/
       calibration.py          Heston calibration (COS search, quad report, multi-start)
       surrogate/              P8: IV-surface MLP ensemble, data generation, LM calibration, OOD
       hedging/                P9: Heston paths, hedging losses, delta and deep hedgers
+      risk/                   P10: book, Greeks, scenario grid, historical VaR/ES, attribution
       contracts.py            price any piecewise-linear payoff via the OCaml DSL
       _accel.py               optional dispatch to the Rust core
     rust/volcore/             Rust (PyO3): batch BS + IV, parallel MC, Heston QE, COS IV surfaces

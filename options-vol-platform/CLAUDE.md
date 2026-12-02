@@ -3,7 +3,7 @@
 ## Current state (2026-12-02)
 Parts 1-3 done: P0-P4 quant core, collector, P5-P7 data/calibration/surfaces, P8 neural
 surrogate (ADR-0005), P9 deep hedging (ADR-0006). Rust core, OCaml payoff DSL. P13 dropped.
-Next: Part 4 (P10 risk engine, P11 service + UI; Docker needed). Models and the 1M-surface
+P10 risk engine done. Next: P11 service + UI (Krishna is installing Docker). Models and the 1M-surface
 dataset live in VOLPLATFORM_MODEL_DIR (default D:\options-vol-models), outside the repo;
 regenerate with experiments/p8_surrogate.py generate/train.
 
@@ -29,6 +29,8 @@ regenerate with experiments/p8_surrogate.py generate/train.
   tolerance (fake 0.025 labels); now NaN below time value 1e-12 * max(S, K).
 - P9: deep hedge has the lowest CVaR95 at 0/5/20 bp costs (2-4% vs info-matched delta,
   5-9% vs implied-vol delta), by trading less; higher std. CVaR CIs not bootstrapped yet.
+- P10 attribution is first-order + gamma + theta; on a -1.5% / +2 vol-pt day the residual
+  was ~6% (missing vanna/volga cross terms). Sticky-strike vol dynamics by design.
 
 ## Working method (changed 2026-11-29)
 Krishna asked to build the whole product in one go, with Claude writing the code, and to
