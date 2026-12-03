@@ -65,9 +65,10 @@ jobs:
       - uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: "5.3"
+      # Only the binary: a plain `dune build` also builds test/, which needs alcotest.
       - name: Build OCaml payoff binary
         working-directory: options-vol-platform/product/ocaml
-        run: opam install -y dune yojson && opam exec -- dune build
+        run: opam install -y dune yojson && opam exec -- dune build bin/main.exe
       - name: Install package and Rust extension
         run: |
           python -m venv .venv
