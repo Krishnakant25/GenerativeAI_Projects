@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vol desk</title>
+<style>
+:root {
+  --paper: #f3f5f2; --panel: #ffffff; --ink: #1e2a32; --muted: #5d6b72; --rule: #d5ddd6;
+  --grid: #e4e9e4; --accent: #1f5f7a; --gain: #2b6cb0; --loss: #c2571a; --warn: #9a6a00;
+  --focus: #1f5f7a;
+  --num: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #151b1f; --panel: #1c2429; --ink: #e3e9ec; --muted: #9aa8af; --rule: #2e3a40;
+          --grid: #253036; --accent: #6fb3cf; --gain: #6aa7e8; --loss: #f0915a; --warn: #e0b04a;
+          --focus: #6fb3cf; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--paper); color: var(--ink); }
+body { font: 15px/1.5 var(--body); display: grid; grid-template-columns: 210px 1fr; min-height: 100vh; }
+nav { border-right: 1px solid var(--rule); padding: 22px 16px; position: sticky; top: 0; height: 100vh; }
+nav h1 { font: 600 22px/1.1 var(--num); letter-spacing: .01em; margin: 0 0 4px; }
+nav .sub { color: var(--muted); font-size: 13px; margin: 0 0 22px; }
+nav button { display: block; width: 100%; text-align: left; background: none; border: 0;
+  border-left: 3px solid transparent; padding: 8px 10px; font: 16px var(--num); color: var(--muted);
+  cursor: pointer; }
+nav button[aria-current="page"] { color: var(--ink); border-left-color: var(--accent); }
+nav button:hover { color: var(--ink); }
+nav .status { margin-top: 28px; font-size: 13px; color: var(--muted); }
+nav .status b { font-weight: 600; color: var(--ink); }
+main { padding: 26px 32px 60px; max-width: 1120px; min-width: 0; }  /* let wide tables scroll inside .wrap */
+section[hidden] { display: none; }
+h2 { font: 600 28px/1.15 var(--num); margin: 0 0 4px; }
+.lede { color: var(--muted); margin: 0 0 20px; max-width: 70ch; }
+h3 { font: 600 17px/1.3 var(--num); margin: 26px 0 8px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 14px; }
+label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+input, select { font: 15px var(--body); color: var(--ink); background: var(--panel);
+  border: 1px solid var(--rule); border-radius: 4px; padding: 6px 8px; min-width: 0; }
+input[type=number] { width: 7.5em; font-family: var(--num); font-variant-numeric: tabular-nums; }
+button.act { font: 15px var(--body); border-radius: 4px; padding: 7px 14px; cursor: pointer;
+  background: var(--accent); color: #fff; border: 1px solid var(--accent); }
+button.quiet { font: 14px var(--body); border-radius: 4px; padding: 6px 11px; cursor: pointer;
+  background: transparent; color: var(--accent); border: 1px solid var(--rule); }
+button:disabled { opacity: .55; cursor: progress; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.msg { min-height: 1.5em; font-size: 14px; color: var(--muted); }
+.msg.err { color: var(--loss); }
+.chart { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 8px; }
+svg { display: block; width: 100%; height: auto; font-family: var(--num); }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 2px 24px;
+  margin: 14px 0 0; }
+.facts div { border-top: 1px solid var(--rule); padding: 6px 0; }
+.facts dt { font-size: 13px; color: var(--muted); }
+.facts dd { margin: 0; font: 20px var(--num); font-variant-numeric: tabular-nums; }
+.facts dd.text { font: 15px/1.4 var(--body); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 5px 8px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
+th { font-weight: 600; color: var(--muted); border-bottom-color: var(--rule); }
+td.l, th.l { text-align: left; }
+td { font-family: var(--num); font-variant-numeric: tabular-nums; }
+td.text { font-family: var(--body); }
+tr.total td { font-weight: 600; border-top: 1px solid var(--ink); }
+.wrap { overflow-x: auto; }
+.heat td { color: #fff; font-weight: 600; }
+.heat th { text-align: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font: 13px var(--num); color: var(--muted);
+  margin: 6px 4px 0; }
+.legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; }
+.book td input, .book td select { width: 100%; }
+.book td { padding: 3px 4px; }
+.ok { color: var(--gain); } .bad { color: var(--loss); } .warn { color: var(--warn); }
+.empty { border: 1px dashed var(--rule); border-radius: 6px; padding: 28px; color: var(--muted); }
+code { font-size: 13px; }
+@media (max-width: 760px) {
+  body { grid-template-columns: 1fr; }
+  nav { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--rule);
+        display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 12px 16px; }
+  nav h1 { width: 100%; } nav .sub, nav .status { display: none; }
+  nav button { width: auto; border-left: 0; border-bottom: 3px solid transparent; }
+  nav button[aria-current="page"] { border-bottom-color: var(--accent); }
+  main { padding: 18px 16px 40px; }
+}
+</style>
+</head>
+<body>
+<nav aria-label="Sections">
+  <h1>Vol desk</h1>
+  <p class="sub">Options pricing and risk</p>
+  <button data-view="surface" aria-current="page">Surface</button>
+  <button data-view="risk">Book risk</button>
+  <button data-view="pricing">Pricing</button>
+  <button data-view="models">Models and audit</button>
+  <div class="status" id="status">Connecting…</div>
+</nav>
+<main>
+  <div class="row" id="keyrow" hidden>
+    <label>API key <input id="apikey" type="password" autocomplete="off" size="28"></label>
+    <button class="act" id="savekey">Use key</button>
+  </div>
+
+  <section id="surface">
+    <h2>Volatility surface</h2>
+    <p class="lede">Implied volatility against log-moneyness, one curve per expiry. Dots are the
+      cleaned market quotes the surface was fitted to.</p>
+    <div class="row">
+      <label>Underlying <select id="s-under"></select></label>
+      <label>Max expiry (years) <input id="s-maxT" type="number" value="1.1" step="0.1" min="0.05"></label>
+      <button class="act" id="s-fit">Fit surface</button>
+      <button class="quiet" id="s-demo">Load demo data</button>
+      <label>Version <select id="s-ver"></select></label>
+    </div>
+    <div class="msg" id="s-msg" role="status"></div>
+    <div id="s-chart"></div>
+    <dl class="facts" id="s-facts"></dl>
+  </section>
+
+  <section id="risk" hidden>
+    <h2>Book risk</h2>
+    <p class="lede">Value the book on a fitted surface or a flat volatility, then see what moves it.
+      Expiries are in years from today.</p>
+    <div class="row">
+      <label>Volatility from <select id="r-src">
+        <option value="surface">Fitted surface</option><option value="flat">Flat volatility</option>
+      </select></label>
+      <label>Underlying <select id="r-under"></select></label>
+      <label>Spot <input id="r-spot" type="number" value="100" step="1"></label>
+      <label>Flat vol <input id="r-vol" type="number" value="0.2" step="0.01"></label>
+      <label>Rate <input id="r-rate" type="number" value="0.03" step="0.005"></label>
+    </div>
+    <div class="wrap"><table class="book" id="r-book">
+      <thead><tr><th class="l">Instrument</th><th>Quantity</th><th>Strike</th><th>Expiry (y)</th><th></th></tr></thead>
+      <tbody></tbody></table></div>
+    <div class="row" style="margin-top:10px">
+      <button class="quiet" id="r-add">Add position</button>
+      <button class="act" id="r-run">Run risk</button>
+    </div>
+    <div class="msg" id="r-msg" role="status"></div>
+    <div id="r-out"></div>
+  </section>
+
+  <section id="pricing" hidden>
+    <h2>Pricing</h2>
+    <p class="lede">A single European option under Black-Scholes, or any payoff built from calls,
+      puts and the stock, priced by exact replication.</p>
+    <h3>Single option</h3>
+    <div class="row">
+      <label>Type <select id="p-type"><option>call</option><option>put</option></select></label>
+      <label>Spot <input id="p-spot" type="number" value="100"></label>
+      <label>Strike <input id="p-strike" type="number" value="100"></label>
+      <label>Expiry (y) <input id="p-T" type="number" value="1" step="0.05"></label>
+      <label>Vol <input id="p-vol" type="number" value="0.2" step="0.01"></label>
+      <label>Rate <input id="p-r" type="number" value="0.05" step="0.005"></label>
+      <button class="act" id="p-run">Price</button>
+    </div>
+    <div class="msg" id="p-msg" role="status"></div>
+    <dl class="facts" id="p-out"></dl>
+    <h3>Payoff</h3>
+    <div class="row">
+      <label style="flex:1 1 320px">Payoff in S <input id="x-payoff" value="call(95) - 2*call(100) + call(105)"></label>
+      <label>Vol <input id="x-vol" type="number" value="0.25" step="0.01"></label>
+      <label>Expiry (y) <input id="x-T" type="number" value="0.5" step="0.05"></label>
+      <button class="act" id="x-run">Price payoff</button>
+    </div>
+    <div class="msg" id="x-msg" role="status"></div>
+    <div id="x-out"></div>
+  </section>
+
+  <section id="models" hidden>
+    <h2>Models and audit</h2>
+    <p class="lede">Every fit is kept as a numbered version. Making an older one active rolls the
+      risk numbers back to it. Every request is written to a hash-chained log.</p>
+    <h3>Model versions</h3>
+    <div class="msg" id="m-msg" role="status"></div>
+    <div class="wrap" id="m-list"></div>
+    <h3>Audit log</h3>
+    <div class="row"><button class="quiet" id="a-verify">Check log integrity</button>
+      <span class="msg" id="a-msg" role="status"></span></div>
+    <div class="wrap" id="a-list"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const KEY = "volplatform.apikey";
+let apiKey = "";
+try { apiKey = localStorage.getItem(KEY) || ""; } catch (e) {}
+
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v; else if (k === "text") n.textContent = v;
+    else n.setAttribute(k, v);
+  }
+  for (const k of kids) n.append(k);
+  return n;
+}
+const fmt = (x, d = 4) => (x === null || x === undefined || Number.isNaN(x)) ? "–" :
+  Number(x).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (x, d = 1) => x === null || x === undefined ? "–" : (100 * x).toFixed(d) + "%";
+
+class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+function detail(body) {
+  const d = body && body.detail;
+  if (Array.isArray(d)) return d.map((x) => `${(x.loc || []).filter((p) => p !== "body").join(".")}: ${x.msg}`).join("; ");
+  return d || "request failed";
+}
+async function call(op, payload = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (apiKey) headers["X-API-Key"] = apiKey;
+  const r = await fetch(`/api/v1/ops/${op}`, { method: "POST", headers, body: JSON.stringify(payload) });
+  const body = await r.json().catch(() => ({}));
+  if (r.status === 401) { $("keyrow").hidden = false; throw new ApiError(401, "This service needs an API key."); }
+  if (!r.ok) throw new ApiError(r.status, detail(body));
+  if (r.status === 202) return pollJob(body.id);
+  return body;
+}
+async function pollJob(id) {
+  const headers = apiKey ? { "X-API-Key": apiKey } : {};
+  for (let i = 0; i < 900; i++) {
+    const j = await (await fetch(`/api/v1/jobs/${id}`, { headers })).json();
+    if (j.status === "succeeded") return j.result;
+    if (j.status === "failed") throw new ApiError(400, j.error);
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  throw new ApiError(504, "The job is still running; check Models and audit later.");
+}
+function say(msgEl, text) { msgEl.className = "msg"; msgEl.textContent = text; }
+// Disables every button in `group` (default: just btn) so actions cannot race each other.
+async function busy(btn, msgEl, label, fn, group) {
+  const btns = group ? [...document.querySelectorAll(group)] : [btn];
+  btns.forEach((b) => (b.disabled = true)); say(msgEl, label);
+  try { await fn(); } catch (e) { msgEl.className = "msg err"; msgEl.textContent = e.message; }
+  finally { btns.forEach((b) => (b.disabled = false)); }
+}
+
+/* ---------- navigation ---------- */
+const views = ["surface", "risk", "pricing", "models"];
+function show(v) {
+  for (const x of views) $(x).hidden = x !== v;
+  document.querySelectorAll("nav button").forEach((b) =>
+    b.dataset.view === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  if (v === "models") loadModels();
+  if (v === "risk") fillUnderlyings($("r-under"));
+}
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
+$("savekey").addEventListener("click", () => {
+  apiKey = $("apikey").value.trim();
+  try { localStorage.setItem(KEY, apiKey); } catch (e) {}
+  $("keyrow").hidden = true; boot();
+});
+
+/* ---------- surface ---------- */
+let surfaceModels = [];
+async function underlyings() {
+  const [snaps, models] = await Promise.all([call("data.snapshots"), call("models.list")]);
+  surfaceModels = models.models.filter((m) => m.kind === "surface");
+  const names = new Set([...snaps.snapshots.map((s) => s.underlying), ...surfaceModels.map((m) => m.name)]);
+  return [...names].sort();
+}
+async function fillUnderlyings(sel, preferred) {
+  const names = await underlyings();
+  const keep = preferred || sel.value;
+  sel.replaceChildren(...names.map((n) => el("option", { value: n, text: n })));
+  if (names.includes(keep)) sel.value = keep;
+  return names;
+}
+function fillVersions(name) {
+  const vs = surfaceModels.filter((m) => m.name === name);
+  $("s-ver").replaceChildren(...vs.map((m) =>
+    el("option", { value: m.version, text: `v${m.version}${m.active ? " (active)" : ""}` })));
+  const active = vs.find((m) => m.active);
+  if (active) $("s-ver").value = active.version;
+  return vs.length;
+}
+async function showSurface(name, version) {
+  const m = await call("models.get", { kind: "surface", name, version: Number(version) || undefined });
+  drawSmiles(m.payload);
+  const q = m.payload.quality, drop = Object.values(q.cleaning.dropped).reduce((a, b) => a + b, 0);
+  const facts = [
+    ["Spot", fmt(m.payload.spot, 2)],
+    ["Snapshot", new Date(m.payload.snapshot_ts).toLocaleString()],
+    ["Fit error (SSVI)", `${fmt(q.ssvi_rmse_volpts, 2)} vol pts`],
+    ["Quotes kept", `${q.cleaning.in - drop} of ${q.cleaning.in}`],
+    ["Expiry slices with butterfly arbitrage", `${q.slices_with_butterfly_arbitrage}`],
+    ["Calendar crossings", `${q.calendar_crossings}`],
+  ];
+  $("s-facts").replaceChildren(...facts.map(([t, d]) => el("div", {}, el("dt", { text: t }), el("dd", { text: d }))));
+  say($("s-msg"), `${name} v${m.version}${m.active ? ", active" : ""}. The SSVI surface itself is arbitrage-free by construction; the counts below are for the per-expiry fits.`);
+}
+function shade(i, n) {   // light to dark: short expiries pale, long expiries deep
+  const t = n > 1 ? i / (n - 1) : 1;
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const l = dark ? 82 - 40 * t : 70 - 45 * t;
+  return `hsl(${205 - 35 * t} ${55 + 15 * t}% ${l}%)`;
+}
+function drawSmiles(p) {
+  const W = 960, H = 430, L = 58, R = 18, T = 16, B = 44;
+  const ks = p.grid.k, Ts = p.grid.T, ivs = p.grid.iv;
+  const all = ivs.flat().concat(p.quotes.map((q) => q.iv)).filter((v) => v !== null);
+  const lo = Math.max(0, Math.min(...all) * 0.92), hi = Math.max(...all) * 1.05;
+  const x = (k) => L + (k - ks[0]) / (ks[ks.length - 1] - ks[0]) * (W - L - R);
+  const y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
+  const NS = "http://www.w3.org/2000/svg";
+  const s = (tag, a) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); return n; };
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img",
+    "aria-label": `Implied volatility smiles for ${Ts.length} expiries` });
+  const css = getComputedStyle(document.documentElement);
+  const grid = css.getPropertyValue("--grid"), muted = css.getPropertyValue("--muted");
+  const step = (hi - lo) > 0.3 ? 0.1 : 0.05;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    svg.append(s("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: grid }));
+    const t = s("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", "font-size": 13, fill: muted });
+    t.textContent = pct(v, 0); svg.append(t);
+  }
+  for (const k of [-0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3].filter((k) => k >= ks[0] - 1e-9 && k <= ks[ks.length - 1] + 1e-9)) {
+    svg.append(s("line", { x1: x(k), x2: x(k), y1: T, y2: H - B, stroke: k === 0 ? muted : grid, "stroke-dasharray": k === 0 ? "3 4" : "" }));
+    const t = s("text", { x: x(k), y: H - B + 18, "text-anchor": "middle", "font-size": 13, fill: muted });
+    t.textContent = k.toFixed(1); svg.append(t);
+  }
+  const ax = s("text", { x: (L + W - R) / 2, y: H - 6, "text-anchor": "middle", "font-size": 13, fill: muted });
+  ax.textContent = "log-moneyness ln(K / F)   ·   0 = at the money"; svg.append(ax);
+  Ts.forEach((Tm, i) => {
+    const c = shade(i, Ts.length);
+    for (const q of p.quotes) if (Math.abs(q.T - Tm) < 1e-6 && q.k >= ks[0] && q.k <= ks[ks.length - 1])
+      svg.append(s("circle", { cx: x(q.k), cy: y(q.iv), r: 2.6, fill: c, opacity: 0.7 }));
+    const d = ks.map((k, j) => `${j ? "L" : "M"}${x(k).toFixed(1)},${y(ivs[i][j]).toFixed(1)}`).join("");
+    svg.append(s("path", { d, fill: "none", stroke: c, "stroke-width": 2.4 }));
+  });
+  const legend = el("div", { class: "legend" }, ...Ts.map((Tm, i) => {
+    const sw = el("i"); sw.style.background = shade(i, Ts.length);
+    return el("span", {}, sw, `${Math.round(Tm * 365)} days`);
+  }));
+  $("s-chart").replaceChildren(el("div", { class: "chart" }, svg, legend));
+}
+async function refreshSurface(preferred) {
+  const names = await fillUnderlyings($("s-under"), preferred);
+  if (!names.length) {
+    $("s-chart").replaceChildren(el("div", { class: "empty", text:
+      "No market data yet. Load demo data to try the platform offline, or collect live chains with the scheduler." }));
+    $("s-facts").replaceChildren(); $("s-ver").replaceChildren(); return;
+  }
+  if (fillVersions($("s-under").value)) await showSurface($("s-under").value, $("s-ver").value);
+  else { $("s-chart").replaceChildren(el("div", { class: "empty", text: `${$("s-under").value} has data but no fitted surface. Fit one.` }));
+         $("s-facts").replaceChildren(); $("s-msg").textContent = ""; }
+}
+$("s-under").addEventListener("change", () => refreshSurface($("s-under").value).catch(err($("s-msg"))));
+$("s-ver").addEventListener("change", () => showSurface($("s-under").value, $("s-ver").value).catch(err($("s-msg"))));
+$("s-demo").addEventListener("click", (e) => busy(e.target, $("s-msg"), "Writing a synthetic snapshot…", async () => {
+  await call("data.demo", { seed: Math.floor(Math.random() * 1000) });
+  await refreshSurface("DEMO"); say($("s-msg"), "Demo snapshot stored. Fit it next.");
+}, "#surface button"));
+$("s-fit").addEventListener("click", (e) => busy(e.target, $("s-msg"), "Fitting… cleaning quotes, fitting each expiry, then the whole surface.", async () => {
+  const name = $("s-under").value;
+  if (!name) throw new Error("Load demo data or collect a snapshot first.");
+  const r = await call("surface.fit", { underlying: name, max_T: Number($("s-maxT").value) });
+  await refreshSurface(name);
+  say($("s-msg"), r.cached ? `Nothing changed since v${r.version}; showing it.` : `Fitted ${name} v${r.version}.`);
+}, "#surface button"));
+const err = (m) => (e) => { m.className = "msg err"; m.textContent = e.message; };
+
+/* ---------- book risk ---------- */
+const defaultBook = [
+  { kind: "put", qty: -20, strike: 90, expiry: 0.25 },
+  { kind: "call", qty: 10, strike: 105, expiry: 0.5 },
+  { kind: "stock", qty: 5, strike: 0, expiry: 0 },
+];
+function bookRow(p) {
+  const kind = el("select", {}, ...["call", "put", "stock"].map((k) => el("option", { value: k, text: k })));
+  kind.value = p.kind;
+  const num = (v, step) => { const i = el("input", { type: "number", step }); i.value = v; return i; };
+  const rm = el("button", { class: "quiet", text: "Remove", type: "button" });
+  const tr = el("tr", {}, el("td", { class: "l" }, kind), el("td", {}, num(p.qty, 1)),
+    el("td", {}, num(p.strike, 1)), el("td", {}, num(p.expiry, 0.05)), el("td", {}, rm));
+  rm.addEventListener("click", () => tr.remove());
+  return tr;
+}
+$("r-book").tBodies[0].append(...defaultBook.map(bookRow));
+$("r-add").addEventListener("click", () => $("r-book").tBodies[0].append(bookRow({ kind: "call", qty: 1, strike: 100, expiry: 0.25 })));
+function readBook() {
+  return [...$("r-book").tBodies[0].rows].map((tr) => {
+    const [k, q, s, x] = tr.querySelectorAll("select, input");
+    return { kind: k.value, qty: Number(q.value), strike: Number(s.value), expiry: Number(x.value) };
+  });
+}
+function market() {
+  if ($("r-src").value === "surface") {
+    if (!$("r-under").value) throw new Error("No fitted surface yet: fit one on the Surface page, or use a flat volatility.");
+    return { underlying: $("r-under").value };
+  }
+  return { spot: Number($("r-spot").value), vol: Number($("r-vol").value), r: Number($("r-rate").value) };
+}
+function table(cols, rows, cls = "") {
+  return el("table", { class: cls }, el("thead", {}, el("tr", {}, ...cols.map(([h, l]) => el("th", { class: l ? "l" : "", text: h })))),
+    el("tbody", {}, ...rows));
+}
+function heat(v, maxAbs) {
+  const t = Math.min(1, Math.abs(v) / (maxAbs || 1));
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const [h, s] = v >= 0 ? [212, 60] : [24, 75];
+  return `hsl(${h} ${s}% ${dark ? 48 - 18 * (1 - t) : 62 - 26 * t}%)`;
+}
+$("r-run").addEventListener("click", (e) => busy(e.target, $("r-msg"), "Revaluing the book…", async () => {
+  const book = { market: market(), positions: readBook() };
+  const [g, sc, v] = await Promise.all([
+    call("risk.greeks", book), call("risk.scenarios", book),
+    call("risk.var", { ...book, simulate: { annual_vol: Number($("r-vol").value) || 0.2, n: 2000 } }),
+  ]);
+  const src = g.market.surface ? `${g.market.surface.surface} surface v${g.market.surface.version}` : "flat volatility";
+  say($("r-msg"), `Book value ${fmt(g.value, 2)} at spot ${fmt(g.market.spot, 2)}, vols from ${src}.`);
+  const gRows = g.greeks.map((x) => el("tr", { class: x.label === "TOTAL" ? "total" : "" },
+    el("td", { class: "l text", text: x.label === "TOTAL" ? "Book total" : x.label }),
+    ...["delta", "gamma", "vega", "theta", "rho"].map((k) => el("td", { text: fmt(x[k], 3) }))));
+  const maxAbs = Math.max(...sc.pnl.flat().map(Math.abs));
+  const hRows = sc.pnl.map((row, i) => el("tr", {}, el("th", { text: pct(sc.spot_returns[i], 0) }),
+    ...row.map((v) => { const td = el("td", { text: fmt(v, 0) }); td.style.background = heat(v, maxAbs); return td; })));
+  const heatTable = table([["Spot move", true], ...sc.vol_shifts.map((s) => [`vol ${s >= 0 ? "+" : ""}${(100 * s).toFixed(0)} pts`])], hRows, "heat");
+  const facts = [
+    [`1-day ${pct(v.level, 0)} VaR`, fmt(v.var, 2)], ["Expected shortfall", fmt(v.expected_shortfall, 2)],
+  ];
+  $("r-out").replaceChildren(
+    el("h3", { text: "Greeks" }), el("div", { class: "wrap" }, table([["Position", true], ["Delta"], ["Gamma"], ["Vega"], ["Theta / yr"], ["Rho"]], gRows)),
+    el("h3", { text: "Profit and loss under spot and volatility moves" }),
+    el("p", { class: "lede", text: "Full revaluation, today. Blue is a gain, orange a loss." }),
+    el("div", { class: "wrap" }, heatTable),
+    el("h3", { text: "Value at risk" }),
+    el("dl", { class: "facts" }, ...facts.map(([t, d]) => el("div", {}, el("dt", { text: t }), el("dd", { text: d }))),
+      el("div", {}, el("dt", { text: "Scenario set" }), el("dd", { class: "text", text: v.scenarios }))));
+}));
+$("r-src").addEventListener("change", () => { const flat = $("r-src").value === "flat";
+  $("r-under").disabled = flat; $("r-spot").disabled = !flat; });
+$("r-spot").disabled = true;
+
+/* ---------- pricing ---------- */
+$("p-run").addEventListener("click", (e) => busy(e.target, $("p-msg"), "Pricing…", async () => {
+  const r = await call("price.bs", { option_type: $("p-type").value, spot: +$("p-spot").value,
+    strike: +$("p-strike").value, T: +$("p-T").value, sigma: +$("p-vol").value, r: +$("p-r").value });
+  say($("p-msg"), "Vega and rho are per 1.00 change; theta is per year.");
+  $("p-out").replaceChildren(...["price", "delta", "gamma", "vega", "theta", "rho"].map((k) =>
+    el("div", {}, el("dt", { text: k[0].toUpperCase() + k.slice(1) }), el("dd", { text: fmt(r[k], 4) }))));
+}));
+$("x-run").addEventListener("click", (e) => busy(e.target, $("x-msg"), "Replicating and pricing…", async () => {
+  const r = await call("price.payoff", { payoff: $("x-payoff").value, spot: 100, T: +$("x-T").value,
+    sigma: +$("x-vol").value, r: 0.03 });
+  const rep = r.replication;
+  const terms = [[rep.cash, "cash"], [rep.units_of_stock, "stock"],
+    ...rep.calls.map((c) => [c.weight, `call(${fmt(c.strike, 2)})`])].filter(([w]) => Math.abs(w) > 1e-12);
+  const parts = terms.map(([w, what], i) =>
+    `${w < 0 ? (i ? "− " : "−") : (i ? "+ " : "")}${fmt(Math.abs(w), 2)} ${what === "cash" ? "cash" : "× " + what}`);
+  say($("x-msg"), `Price ${fmt(r.price, 4)} on spot 100, rate 3%.`);
+  $("x-out").replaceChildren(el("p", { class: "lede", text: "Replicated exactly as: " + (parts.join(" ") || "nothing (zero payoff)") }));
+}));
+
+/* ---------- models and audit ---------- */
+async function loadModels() {
+  try {
+    const [m, a] = await Promise.all([call("models.list"), call("audit.tail", { limit: 25 })]);
+    if (!m.models.length) $("m-list").replaceChildren(el("div", { class: "empty", text: "No fitted models yet." }));
+    else $("m-list").replaceChildren(table([["Kind", true], ["Name", true], ["Version"], ["Created", true], ["", true]],
+      m.models.map((x) => {
+        const b = x.active ? el("span", { class: "ok", text: "Active" }) : el("button", { class: "quiet", text: "Make active" });
+        if (!x.active) b.addEventListener("click", () => busy(b, $("m-msg"), "Switching…", async () => {
+          await call("models.promote", { kind: x.kind, name: x.name, version: x.version });
+          await loadModels(); say($("m-msg"), `${x.name} ${x.kind} v${x.version} is now active.`);
+        }));
+        return el("tr", {}, el("td", { class: "l text", text: x.kind }), el("td", { class: "l text", text: x.name }),
+          el("td", { text: x.version }), el("td", { class: "l text", text: new Date(x.created).toLocaleString() }), el("td", { class: "l" }, b));
+      })));
+    $("a-list").replaceChildren(table([["#"], ["Time", true], ["Who", true], ["Operation", true], ["Result", true], ["ms"]],
+      a.records.map((r) => el("tr", {}, el("td", { text: r.seq }), el("td", { class: "l text", text: new Date(r.ts).toLocaleTimeString() }),
+        el("td", { class: "l text", text: r.actor }), el("td", { class: "l text" }, el("code", { text: r.operation })),
+        el("td", { class: "l text " + (r.status === "ok" ? "ok" : r.status === "rejected" ? "warn" : "bad"), text: r.status + (r.error ? `: ${r.error}` : "") }),
+        el("td", { text: fmt(r.duration_ms, 1) })))));
+  } catch (e) { err($("m-msg"))(e); }
+}
+$("a-verify").addEventListener("click", (e) => busy(e.target, $("a-msg"), "Checking…", async () => {
+  const v = await call("audit.verify");
+  $("a-msg").className = "msg " + (v.ok ? "ok" : "bad");
+  $("a-msg").textContent = v.ok ? `Intact: ${v.records} records, each linked to the one before.`
+    : `Broken at record ${v.first_bad_seq}: a record was changed, removed or reordered.`;
+}));
+
+/* ---------- start ---------- */
+async function boot() {
+  try {
+    const h = await (await fetch("/health")).json();
+    $("status").replaceChildren("Service ", el("b", { text: h.status }), ` · v${h.version}`);
+    await refreshSurface();
+  } catch (e) { $("status").textContent = "Service unreachable"; err($("s-msg"))(e); }
+}
+boot();
+</script>
+</body>
+</html>
