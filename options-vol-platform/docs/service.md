@@ -27,3 +27,13 @@ curl -X POST localhost:8000/api/v1/ops/price.bs -H "Content-Type: application/js
 ```
 Background operations (`surface.fit`, `calibrate.heston`, `data.collect`) answer `202`
 with a job; poll `GET /api/v1/jobs/{id}`.
+
+## Risk copilot (needs Ollama with `qwen2.5:7b`)
+```bash
+.venv/Scripts/python -m pip install -e ".[service,copilot]"
+.venv/Scripts/volplatform-copilot "What's the delta of a 1-year ATM call, spot 250, vol 30%, rate 3%?" --show-tools
+```
+The UI has an **Ask the copilot** page. Any MCP client can use the tools directly by
+launching `volplatform-mcp` (stdio). Settings: `VOLPLATFORM_OLLAMA_URL`,
+`VOLPLATFORM_COPILOT_MODEL`. Evaluation: `python experiments/p12_copilot_eval.py`
+(`--holdout`, `--prompt v1|v2|v3`, `--no-guard`); see ADR-0008.

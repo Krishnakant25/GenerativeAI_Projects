@@ -20,7 +20,7 @@ Roadmap: `docs/superpowers/plans/2026-10-24-roadmap.md`. Part 1 detail:
 | P9 deep hedging | done: lowest CVaR95 at all costs, 2-9% better; ADR-0006 |
 | P10 risk engine | done: book Greeks, scenario grid, historical VaR/ES, P&L attribution (sticky strike) |
 | P11 service + UI | done: 18 audited operations, jobs, model registry, API keys, offline UI, Docker (CI-verified); ADR-0007 |
-| P12 risk copilot (MCP) | next: tools come from the operation table |
-| P12 risk copilot (MCP) | planned |
+| P12 risk copilot (MCP) | done: 76% dev / 83% held-out correct, 100% numeric faithfulness after guards; 2 of 5 targets missed; ADR-0008 |
 | P13 SFT+DPO | dropped 2026-11-29 (resume already shows SFT/DPO); copilot uses stock local model |
-| Engagement E0–E5 | after the product, run live |
+| P14 simulation-based inference | optional, not started |
+| Engagement E0-E5 | next: run live |

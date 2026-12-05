@@ -15,6 +15,7 @@ options-vol-platform/
       hedging/                P9: Heston paths, hedging losses, delta and deep hedgers
       risk/                   P10: book, Greeks, scenario grid, historical VaR/ES, attribution
       service/                P11: operation table, audit log, model registry, jobs, API, UI
+      copilot/                P12: MCP server, Ollama agent, provenance guards, eval set + scoring
       contracts.py            price any piecewise-linear payoff via the OCaml DSL
       _accel.py               optional dispatch to the Rust core
     rust/volcore/             Rust (PyO3): batch BS + IV, parallel MC, Heston QE, COS IV surfaces
