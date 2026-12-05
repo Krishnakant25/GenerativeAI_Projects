@@ -9,3 +9,4 @@ product/experiments/out/*
 !product/experiments/out/*.md
 .pytest_cache/
 .ruff_cache/
+.claude/

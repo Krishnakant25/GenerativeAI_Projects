@@ -28,6 +28,10 @@ price_payoff_heston("call(95) - 2*call(100) + call(105)", 100, 0.5, 0.03, 0.0, p
 
 See `ARCHITECTURE.md`, `DECISIONS.md` and `PLAN.md`.
 
+## Service
+API, background jobs, audit log, model registry and a web UI: see `docs/service.md`.
+`docker compose up -d --build` from `product/` runs it on http://127.0.0.1:8000.
+
 ## Data collector
 Daily snapshots of ^SPX and SPY chains go to `VOLPLATFORM_DATA_DIR` (default
 `D:\options-vol-data`). To schedule it daily at 21:30 IST:

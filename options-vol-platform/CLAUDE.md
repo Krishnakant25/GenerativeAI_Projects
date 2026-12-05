@@ -1,9 +1,11 @@
 # Options Vol Platform — notes for Claude
 
-## Current state (2026-12-02)
+## Current state (2026-12-05)
 Parts 1-3 done: P0-P4 quant core, collector, P5-P7 data/calibration/surfaces, P8 neural
 surrogate (ADR-0005), P9 deep hedging (ADR-0006). Rust core, OCaml payoff DSL. P13 dropped.
-P10 risk engine done. Next: P11 service + UI (Krishna is installing Docker). Models and the 1M-surface
+P10 risk engine and P11 service (ADR-0007, docs/service.md) done. Next: P12 copilot, built
+on the operation table. Docker Desktop is installed but its engine was not running on
+2026-12-05; the image is verified by the CI docker job. Models and the 1M-surface
 dataset live in VOLPLATFORM_MODEL_DIR (default D:\options-vol-models), outside the repo;
 regenerate with experiments/p8_surrogate.py generate/train.
 
@@ -31,6 +33,9 @@ regenerate with experiments/p8_surrogate.py generate/train.
   5-9% vs implied-vol delta), by trading less; higher std. CVaR CIs not bootstrapped yet.
 - P10 attribution is first-order + gamma + theta; on a -1.5% / +2 vol-pt day the residual
   was ~6% (missing vanna/volga cross terms). Sticky-strike vol dynamics by design.
+- P11: SSVI used to extrapolate total variance past the fitted maturities (ATM vol 491% at
+  T -> 0); now flat outside. Every API call goes through Platform.execute (validated +
+  hash-chained audit). Without API keys the service only answers Host = localhost.
 
 ## Working method (changed 2026-11-29)
 Krishna asked to build the whole product in one go, with Claude writing the code, and to
@@ -56,5 +61,6 @@ deferred until the product is done and is then run live; its event script stays 
 .venv/Scripts/maturin develop --release -m rust/volcore/Cargo.toml   # rebuild Rust
 (cd rust/volcore && cargo test --release --lib && cargo clippy --release -- -D warnings)
 ocaml/build.sh                                    # dune build + test (OPAMROOT=D:\opam, switch volplat)
+.venv/Scripts/volplatform-service serve           # API + UI on http://127.0.0.1:8000
 .venv/Scripts/python scripts/collect_snapshot.py --underlyings ^SPX SPY
 ```

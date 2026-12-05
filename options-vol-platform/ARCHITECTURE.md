@@ -14,6 +14,7 @@ options-vol-platform/
       surrogate/              P8: IV-surface MLP ensemble, data generation, LM calibration, OOD
       hedging/                P9: Heston paths, hedging losses, delta and deep hedgers
       risk/                   P10: book, Greeks, scenario grid, historical VaR/ES, attribution
+      service/                P11: operation table, audit log, model registry, jobs, API, UI
       contracts.py            price any piecewise-linear payoff via the OCaml DSL
       _accel.py               optional dispatch to the Rust core
     rust/volcore/             Rust (PyO3): batch BS + IV, parallel MC, Heston QE, COS IV surfaces
@@ -28,6 +29,8 @@ tested against Python (ADR-0002). OCaml owns the parts where a type system catch
 that tests alone would not: what payoffs are replicable, and arbitrage checks (ADR-0003).
 
 ```
+UI / scheduler / copilot ──► HTTP API ──► Platform.execute (validate, run, audit)
+                                                      │
 Python caller ──► volplatform ──► _accel ──► volcore (Rust, in-process, GIL released)
                        │
                        └──► contracts ──► volpayoff (OCaml, subprocess, JSON stdin/stdout)
