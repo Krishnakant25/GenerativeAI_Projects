@@ -88,3 +88,13 @@ def test_surface_fits_heston_and_is_arbitrage_free(heston_chain):
         calls = bs_price(S, F * np.exp(ks), T, r, q, iv, "call")
         exps.append(Expiry(T, df, F, F * np.exp(ks), np.asarray(calls)))
     assert check_static_arbitrage(exps, tol=1e-6) == []
+
+
+def test_surface_is_flat_in_vol_outside_the_fitted_maturities(heston_chain):
+    """Regression: theta was clamped while T was not, so ATM vol hit 491% near expiry."""
+    fit = fit_surface(heston_chain)
+    lo, hi = min(fit.theta), max(fit.theta)
+    for k in (-0.1, 0.0, 0.05):
+        for T in (1e-6, lo / 3):
+            assert float(fit.iv(k, T)) == pytest.approx(float(fit.iv(k, lo)))
+        assert float(fit.iv(k, 3 * hi)) == pytest.approx(float(fit.iv(k, hi)))

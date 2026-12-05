@@ -196,10 +196,20 @@ class SurfaceFit:
     cleaning: CleaningReport
 
     def iv(self, k, T) -> np.ndarray:
-        """SSVI implied vol at (k, T) for any T inside the fitted range (theta interpolated)."""
-        Ts = np.array(sorted(self.theta))
-        th = np.interp(T, Ts, [self.theta[t] for t in Ts])
-        return np.sqrt(self.ssvi.w(k, th) / T)
+        """SSVI implied vol at (k, T); see `ssvi_iv`."""
+        return ssvi_iv(self.ssvi, self.theta, k, T)
+
+
+def ssvi_iv(ssvi: SSVIParams, theta_of_T: dict[float, float], k, T) -> np.ndarray:
+    """SSVI implied vol at (k, T), theta interpolated between the fitted maturities.
+
+    Outside the fitted range the vol is held flat in T (the value at the nearest fitted
+    maturity). Extrapolating total variance instead blows ATM vol up as T -> 0.
+    """
+    Ts = np.array(sorted(theta_of_T))
+    Tc = np.clip(T, Ts[0], Ts[-1])
+    th = np.interp(Tc, Ts, [theta_of_T[t] for t in Ts])
+    return np.sqrt(ssvi.w(k, th) / Tc)
 
 
 def fit_surface(chain: pd.DataFrame, clean: bool = True) -> SurfaceFit:

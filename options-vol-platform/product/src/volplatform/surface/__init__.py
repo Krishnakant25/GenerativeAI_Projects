@@ -10,9 +10,10 @@ from volplatform.surface.svi import (
     fit_ssvi,
     fit_surface,
     fit_svi,
+    ssvi_iv,
 )
 
 __all__ = [
     "Expiry", "SSVIParams", "SVIParams", "SurfaceFit", "check_static_arbitrage", "clean_quotes",
-    "durrleman_g", "fit_ssvi", "fit_surface", "fit_svi",
+    "durrleman_g", "fit_ssvi", "fit_surface", "fit_svi", "ssvi_iv",
 ]  # fmt: skip
