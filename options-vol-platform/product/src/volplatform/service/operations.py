@@ -558,3 +558,36 @@ def _audit_tail(p: Platform, a: S.AuditIn) -> dict:
 @operation("audit.verify", S.Empty, "Check the audit log's hash chain end to end.")
 def _audit_verify(p: Platform, a: S.Empty) -> dict:
     return p.audit.verify()
+
+
+# =====================================================================================
+# Copilot
+# =====================================================================================
+
+
+@operation("copilot.ask", S.AskIn,
+           "Ask the risk copilot (local LLM using the read-only tools above).")  # fmt: skip
+def _copilot_ask(p: Platform, a: S.AskIn) -> dict:
+    try:
+        import anyio
+
+        from volplatform.copilot.cli import ask
+    except ImportError as e:
+        raise OperationError("the copilot needs the 'copilot' extra (mcp, httpx)", 503) from e
+    import os
+
+    url = os.environ.get("VOLPLATFORM_OLLAMA_URL", "http://localhost:11434")
+    model = os.environ.get("VOLPLATFORM_COPILOT_MODEL", "qwen2.5:7b")
+    ans = anyio.run(ask, p, a.question, model, url)
+    if ans.error:
+        raise OperationError(f"copilot unavailable: {ans.error}", 503)
+    return {
+        "answer": ans.answer,
+        "verified": not ans.guarded and not ans.unsupported_final,
+        "retried": ans.retried,
+        "guarded": ans.guarded,
+        "seconds": ans.seconds,
+        "model": model,
+        "tool_calls": [{"tool": c.name, "arguments": c.arguments, "error": c.is_error,
+                        "result": c.result[:2000]} for c in ans.tool_calls],
+    }  # fmt: skip

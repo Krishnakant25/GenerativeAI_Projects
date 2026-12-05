@@ -93,6 +93,7 @@ code { font-size: 13px; }
   <button data-view="surface" aria-current="page">Surface</button>
   <button data-view="risk">Book risk</button>
   <button data-view="pricing">Pricing</button>
+  <button data-view="ask">Ask the copilot</button>
   <button data-view="models">Models and audit</button>
   <div class="status" id="status">Connecting…</div>
 </nav>
@@ -169,6 +170,20 @@ code { font-size: 13px; }
     <div id="x-out"></div>
   </section>
 
+  <section id="ask" hidden>
+    <h2>Ask the copilot</h2>
+    <p class="lede">Ask in plain words. A local model answers by calling the platform's own
+      pricing and risk tools, and every figure it states is checked against what those tools
+      returned. It asks when an input is missing and declines anything outside pricing and risk.</p>
+    <div class="row">
+      <label style="flex:1 1 420px">Question
+        <input id="q-text" value="What do 25 contracts of the 1-year 100-strike call cost? Spot 100, vol 20%, rate 5%."></label>
+      <button class="act" id="q-run">Ask</button>
+    </div>
+    <div class="msg" id="q-msg" role="status"></div>
+    <div id="q-out"></div>
+  </section>
+
   <section id="models" hidden>
     <h2>Models and audit</h2>
     <p class="lede">Every fit is kept as a numbered version. Making an older one active rolls the
@@ -239,7 +254,7 @@ async function busy(btn, msgEl, label, fn, group) {
 }
 
 /* ---------- navigation ---------- */
-const views = ["surface", "risk", "pricing", "models"];
+const views = ["surface", "risk", "pricing", "ask", "models"];
 function show(v) {
   for (const x of views) $(x).hidden = x !== v;
   document.querySelectorAll("nav button").forEach((b) =>
@@ -454,6 +469,29 @@ $("x-run").addEventListener("click", (e) => busy(e.target, $("x-msg"), "Replicat
   say($("x-msg"), `Price ${fmt(r.price, 4)} on spot 100, rate 3%.`);
   $("x-out").replaceChildren(el("p", { class: "lede", text: "Replicated exactly as: " + (parts.join(" ") || "nothing (zero payoff)") }));
 }));
+
+/* ---------- copilot ---------- */
+async function askCopilot(e) {
+  const q = $("q-text").value.trim();
+  if (!q) return;
+  await busy($("q-run"), $("q-msg"), "Thinking… the model is choosing and calling tools.", async () => {
+    const r = await call("copilot.ask", { question: q });
+    say($("q-msg"), r.guarded
+      ? "The model's figures could not be traced to any tool result, so they were withheld."
+      : `Answered in ${fmt(r.seconds, 1)} s by ${r.model}. Every figure below came from a tool.`);
+    const calls = r.tool_calls.map((c) => el("tr", {},
+      el("td", { class: "l text" }, el("code", { text: c.tool })),
+      el("td", { class: "l text", text: JSON.stringify(c.arguments) }),
+      el("td", { class: "l text " + (c.error ? "bad" : ""), text: c.error ? c.result : "ok" })));
+    $("q-out").replaceChildren(
+      el("p", { class: r.guarded ? "warn" : "", text: r.answer, style: "font-size:17px;max-width:72ch" }),
+      ...(calls.length ? [el("h3", { text: "Tool calls behind this answer" }),
+        el("div", { class: "wrap" }, table([["Tool", true], ["Arguments", true], ["Result", true]], calls))]
+        : [el("p", { class: "lede", text: "No tools were called." })]));
+  });
+}
+$("q-run").addEventListener("click", askCopilot);
+$("q-text").addEventListener("keydown", (e) => { if (e.key === "Enter") askCopilot(e); });
 
 /* ---------- models and audit ---------- */
 async function loadModels() {

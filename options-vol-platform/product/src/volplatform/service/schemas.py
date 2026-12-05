@@ -106,6 +106,15 @@ class PositionIn(In):
     expiry: Years = 0.0
     label: Annotated[str, Field(max_length=80)] = ""
 
+    @model_validator(mode="before")
+    @classmethod
+    def stock_needs_no_strike(cls, data):
+        # Callers (people and models) naturally send null for a stock's strike and expiry.
+        if isinstance(data, dict) and data.get("kind") == "stock":
+            data = {**data, "strike": data.get("strike") or 0.0,
+                    "expiry": data.get("expiry") or 0.0}  # fmt: skip
+        return data
+
     @model_validator(mode="after")
     def options_need_a_strike(self):
         if self.kind != "stock" and self.strike <= 0:
@@ -199,3 +208,7 @@ class PromoteIn(In):
 
 class AuditIn(In):
     limit: Annotated[int, Field(ge=1, le=500)] = 50
+
+
+class AskIn(In):
+    question: Annotated[str, Field(min_length=1, max_length=2000)]
