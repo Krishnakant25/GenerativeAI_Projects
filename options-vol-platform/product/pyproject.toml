@@ -21,6 +21,7 @@ dependencies = [
 [project.optional-dependencies]
 ml = ["torch>=2.4"]
 service = ["fastapi>=0.110", "uvicorn>=0.29", "pydantic>=2.6"]
+copilot = ["mcp>=2.3", "httpx>=0.27"]
 dev = [
     "pytest>=8.2",
     "ruff>=0.5",
@@ -33,6 +34,8 @@ dev = [
 
 [project.scripts]
 volplatform-service = "volplatform.service.cli:main"
+volplatform-mcp = "volplatform.copilot.mcp_server:main"
+volplatform-copilot = "volplatform.copilot.cli:main"
 
 [build-system]
 requires = ["hatchling"]

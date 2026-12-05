@@ -112,7 +112,7 @@ jobs:
           . .venv/bin/activate
           pip install --upgrade pip
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[dev,ml,service]"
+          pip install -e ".[dev,ml,service,copilot]"
           maturin develop --release -m rust/volcore/Cargo.toml
       - name: Lint
         run: . .venv/bin/activate && ruff check . && ruff format --check .
