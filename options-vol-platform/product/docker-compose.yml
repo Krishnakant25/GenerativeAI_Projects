@@ -1,0 +1,36 @@
+# Single-tenant deployment: the API and a daily scheduler, sharing one data volume.
+#     docker compose up -d --build        then open http://localhost:8000
+#
+# The port is bound to 127.0.0.1 only. To serve other machines, set VOLPLATFORM_API_KEYS
+# (name:key pairs, keys >= 16 characters) and change the port mapping deliberately.
+# For an air-gapped site set VOLPLATFORM_ALLOW_NETWORK=0: market-data fetching is then
+# refused, and snapshots arrive by other means into the data volume.
+services:
+  api:
+    build: .
+    image: volplatform:latest
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      VOLPLATFORM_API_KEYS: ${VOLPLATFORM_API_KEYS:-}
+      VOLPLATFORM_ALLOW_NETWORK: ${VOLPLATFORM_ALLOW_NETWORK:-1}
+    volumes: ["voldata:/data"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    restart: unless-stopped
+
+  scheduler:
+    image: volplatform:latest
+    depends_on: [api]
+    command: ["volplatform-service", "schedule", "--at", "${VOLPLATFORM_SCHEDULE_AT:-21:30}",
+              "--underlyings", "^SPX", "SPY"]
+    environment:
+      VOLPLATFORM_ALLOW_NETWORK: ${VOLPLATFORM_ALLOW_NETWORK:-1}
+      TZ: ${TZ:-Asia/Kolkata}
+    volumes: ["voldata:/data"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    healthcheck: {disable: true}
+    restart: unless-stopped
+
+volumes:
+  voldata:

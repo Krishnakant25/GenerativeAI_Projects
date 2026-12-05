@@ -4,6 +4,7 @@ name: Options Vol Platform Tests
 #   python  - full fast suite with the Rust extension and the OCaml binary built
 #   rust    - cargo test + clippy on the volcore crate
 #   ocaml   - dune build + alcotest suite
+#   docker  - build the service image and smoke-test the running container
 # Slow and network tests are excluded by pytest addopts; CI never assumes a GPU (CPU torch).
 
 on:
@@ -49,6 +50,42 @@ jobs:
       - run: opam exec -- dune build
       - run: opam exec -- dune test
 
+  docker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: options-vol-platform/product
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t volplatform:ci .
+      - name: Smoke-test the running container
+        run: |
+          set -euo pipefail
+          docker run -d --name vp -p 8000:8000 --read-only --tmpfs /tmp volplatform:ci
+          for i in $(seq 1 30); do curl -fsS localhost:8000/health && break; sleep 2; done
+          op() { curl -fsS -X POST "localhost:8000/api/v1/ops/$1" -H 'Content-Type: application/json' -d "$2"; echo; }
+          op price.bs '{"spot":100,"strike":100,"T":1,"r":0.05,"sigma":0.2,"option_type":"call"}' | grep -q '"price":10.45058'
+          op price.payoff '{"payoff":"put(110)","spot":100,"T":1,"sigma":0.3}' | grep -q '"units_of_stock":-1'
+          docker exec vp python -c "import volcore; print('rust core', volcore.__version__)"
+          test "$(docker exec vp id -u)" = "10001"
+          op data.demo '{}'
+          job=$(op surface.fit '{"underlying":"DEMO","max_T":1.1}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
+          st=queued
+          for i in $(seq 1 60); do
+            st=$(curl -fsS "localhost:8000/api/v1/jobs/$job" | python3 -c 'import sys,json; print(json.load(sys.stdin)["status"])')
+            if [ "$st" = succeeded ]; then break; fi
+            if [ "$st" = failed ]; then curl -fsS "localhost:8000/api/v1/jobs/$job"; exit 1; fi
+            sleep 2
+          done
+          test "$st" = succeeded
+          op audit.verify '{}' | grep -q '"ok":true'
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example.com' -X POST localhost:8000/api/v1/ops/models.list)
+          test "$code" = 403
+      - name: Container logs
+        if: always()
+        run: docker logs vp || true
+
   python:
     runs-on: ubuntu-latest
     defaults:
@@ -75,7 +112,7 @@ jobs:
           . .venv/bin/activate
           pip install --upgrade pip
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[dev,ml]"
+          pip install -e ".[dev,ml,service]"
           maturin develop --release -m rust/volcore/Cargo.toml
       - name: Lint
         run: . .venv/bin/activate && ruff check . && ruff format --check .
