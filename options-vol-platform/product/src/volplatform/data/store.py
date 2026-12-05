@@ -30,7 +30,8 @@ def list_snapshots(root: Path | None = None) -> pd.DataFrame:
         FROM read_parquet('{_glob(root)}', hive_partitioning = false)
         GROUP BY underlying, snapshot_ts ORDER BY underlying, snapshot_ts
     """
-    return duckdb.sql(q).df()
+    with duckdb.connect() as con:  # per call: the default connection is not thread-safe
+        return con.execute(q).df()
 
 
 def load_snapshot(
@@ -49,7 +50,8 @@ def load_snapshot(
         WHERE underlying = $u AND snapshot_ts = $ts
         ORDER BY expiry, option_type, strike
     """
-    df = duckdb.execute(q, {"u": underlying, "ts": ts}).df()
+    with duckdb.connect() as con:
+        df = con.execute(q, {"u": underlying, "ts": ts}).df()
     if df.empty:
         raise FileNotFoundError(f"no snapshot {ts} for {underlying}")
     return df
